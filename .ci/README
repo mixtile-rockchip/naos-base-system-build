@@ -24,7 +24,7 @@ Build variables
   NAOS_OTA=0                    Set 1 to generate system and bootloader OTA bundles.
   NAOS_VERSION                   Release builds use the version from the tag.
   NAOS_BUILD_ID                  Release builds use the pipeline creation time in UTC
-                                 (YYYYMMDDTHHMMSSZ, e.g. 20261126T073015Z).
+                                 to the hour (YYYYMMDDTHHZ, e.g. 20261126T07Z).
                                  Set explicitly to override.
 
 Each CI job fixes its own profile and image/export mode. Local kas builds
