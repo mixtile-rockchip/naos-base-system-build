@@ -34,7 +34,7 @@ export KAS_CLONE_DEPTH="${KAS_CLONE_DEPTH:-1}"
 if [ -n "${CI_COMMIT_TAG:-}" ]; then
     NAOS_VERSION=$(python3 .ci/release-version.py --machine "$MACHINE" --tag "$CI_COMMIT_TAG")
     if [ -z "${NAOS_BUILD_ID:-}" ]; then
-        NAOS_BUILD_ID=$(TZ=Asia/Shanghai date -d "${CI_PIPELINE_CREATED_AT:-now}" +%Y%m%d)
+        NAOS_BUILD_ID=$(date -u -d "${CI_PIPELINE_CREATED_AT:-now}" +%Y%m%dT%H%M%SZ)
     fi
     export NAOS_VERSION NAOS_BUILD_ID
 fi

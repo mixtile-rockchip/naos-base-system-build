@@ -23,9 +23,9 @@ Build variables
   MACHINE=mixtile-core3588e-v2    Select the board.
   NAOS_OTA=0                    Set 1 to generate system and bootloader OTA bundles.
   NAOS_VERSION                   Release builds use the version from the tag.
-  NAOS_BUILD_ID                  Defaults to the pipeline creation date in Shanghai
-                                 time (YYYYMMDD) for release builds. Set explicitly
-                                 to override.
+  NAOS_BUILD_ID                  Release builds use the pipeline creation time in UTC
+                                 (YYYYMMDDTHHMMSSZ, e.g. 20261126T073015Z).
+                                 Set explicitly to override.
 
 Each CI job fixes its own profile and image/export mode. Local kas builds
 retain NAOS_PACKAGE=0. Other feature defaults come from the selected kas
