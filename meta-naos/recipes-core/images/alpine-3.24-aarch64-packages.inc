@@ -14,8 +14,8 @@ SRC_URI[apk02.sha256sum] = "69f3d1e3bfd7dda893df4b4e9319679960f1d64543abffc58426
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/agetty-openrc-0.63.2-r0.apk;name=apk03;unpack=0"
 SRC_URI[apk03.sha256sum] = "e4bb51fd543e316e74ca07e803acbacc44530133bb4f23b132b70fa2e86d391a"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/alpine-base-3.24.3-r0.apk;name=apk04;unpack=0"
-SRC_URI[apk04.sha256sum] = "02b142b568f7f21f3b6e181d1689a93f17e3afcf1b436d20e28cf7b6170fed79"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/alpine-base-3.24.4-r0.apk;name=apk04;unpack=0"
+SRC_URI[apk04.sha256sum] = "6312eb4e64f79357794e3b64b1e9801a39f5b01faf3c889148c1f0a5c848dcd2"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/alpine-baselayout-3.7.2-r1.apk;name=apk05;unpack=0"
 SRC_URI[apk05.sha256sum] = "5576f7b7807627f019dcc1f4a27c8b2a39101eaeffea2eb1c7a6d22bd087258d"
@@ -29,11 +29,11 @@ SRC_URI[apk07.sha256sum] = "0f332092c80ba0ff21fa8fd19084e0c5deb3a87dbc1fd2262b23
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/alpine-keys-2.6-r0.apk;name=apk08;unpack=0"
 SRC_URI[apk08.sha256sum] = "883cfeda387f655cfc2c466995036b82abd77f8f78e1b23dc70e5154bcf9cc0b"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/alpine-release-3.24.3-r0.apk;name=apk09;unpack=0"
-SRC_URI[apk09.sha256sum] = "dcdbee67dacc9d764a0cc8efbdb66c46e1d46c993e672a021679de1997f5ca82"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/alpine-release-3.24.4-r0.apk;name=apk09;unpack=0"
+SRC_URI[apk09.sha256sum] = "566daa7df56f29ea69ad1be4de6f7b5c615192c5d5f679987ec7765c51bff458"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/apk-tools-3.0.8-r0.apk;name=apk10;unpack=0"
-SRC_URI[apk10.sha256sum] = "852609bcd94e7d21b6315636a8bbcd4158aa6645941596a2a396ffe8a56b1c7b"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/apk-tools-3.0.9-r0.apk;name=apk10;unpack=0"
+SRC_URI[apk10.sha256sum] = "eadfb8cbec502b47237e393e27ce720c3861c6780881c67976dffa7741969f85"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/avahi-0.9_rc4-r0.apk;name=apk11;unpack=0"
 SRC_URI[apk11.sha256sum] = "804263c2a02a86c76a6d531051b33796fc1aec67c99e6c238e8535fefceaae51"
@@ -104,8 +104,8 @@ SRC_URI[apk32.sha256sum] = "cb520c722ab4599ce5a9f5478cce09e150c45d9b96626ee860f0
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/fstrim-2.42.3-r1.apk;name=apk33;unpack=0"
 SRC_URI[apk33.sha256sum] = "2a8f896aec5059e80c3e57bbb678d38470cdaaa6a0926ce631baf3bc70d7e92d"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/glib-2.88.1-r1.apk;name=apk34;unpack=0"
-SRC_URI[apk34.sha256sum] = "0ae89191a79ea5d5a02515e41f29b62e5e0a0a80fb059804bbbacac2d77cce4e"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/glib-2.88.4-r0.apk;name=apk34;unpack=0"
+SRC_URI[apk34.sha256sum] = "0605a48319f3cca14b3d026175fd7c41a28c854632cda48fc12d1a1318ab5919"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/hexdump-2.42.3-r1.apk;name=apk35;unpack=0"
 SRC_URI[apk35.sha256sum] = "aaee5ac11bbd32b48216b62a9289f1340247d73704e262caa44564da2edb4bee"
@@ -113,8 +113,8 @@ SRC_URI[apk35.sha256sum] = "aaee5ac11bbd32b48216b62a9289f1340247d73704e262caa445
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/ifupdown-ng-0.13.0-r0.apk;name=apk36;unpack=0"
 SRC_URI[apk36.sha256sum] = "7b97836546a587b85126aacec7d9a72496431b2f53e8dd1ec1c383d88a042a55"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libapk-3.0.8-r0.apk;name=apk37;unpack=0"
-SRC_URI[apk37.sha256sum] = "fe851eca83c5896d74fba5063d197acf84548daaf5ea5410b8c37911dcd66b09"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libapk-3.0.9-r0.apk;name=apk37;unpack=0"
+SRC_URI[apk37.sha256sum] = "5fdde40ea3ccc821e8efb8b114064aa1a46a95102e0238ce559e6b54aba1302d"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libblkid-2.42.3-r1.apk;name=apk38;unpack=0"
 SRC_URI[apk38.sha256sum] = "9d0f24976c575c53c12526b6e078edf34c980c153bc8e5f1c1053cbece5b8cfa"
@@ -125,8 +125,8 @@ SRC_URI[apk39.sha256sum] = "64b7159d772cec5bdb3e3d091d4b4c8e33e7b8dee0b5873ac89e
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libcap2-2.78-r0.apk;name=apk40;unpack=0"
 SRC_URI[apk40.sha256sum] = "e13be383f18b1fcfe895361d816ff7cfd2b3c265e442bb371c4a234b29b0e4a9"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libcrypto3-3.5.9-r0.apk;name=apk41;unpack=0"
-SRC_URI[apk41.sha256sum] = "2676a2b0b6e23ea2edccf3ee982b9842a665d52603d047de3d0a185dc316d983"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libcrypto3-3.5.9-r1.apk;name=apk41;unpack=0"
+SRC_URI[apk41.sha256sum] = "58ea027d8bd64fffac7d2106a9034341d6735387298a5e01b551429c73a13c71"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libcurl-8.23.0-r0.apk;name=apk42;unpack=0"
 SRC_URI[apk42.sha256sum] = "64ae89f6e5d318ed5209778232191806ce49644ce9e09540b7d7830a5330d127"
@@ -140,14 +140,14 @@ SRC_URI[apk44.sha256sum] = "cf0899d49ded0a6891e3cdf1b37887f2ecd77293afe1d8f3cb89
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libevent-2.1.13-r0.apk;name=apk45;unpack=0"
 SRC_URI[apk45.sha256sum] = "7618eac5177ec3779fc2ed4ad4d533f5dfed2fc0aecf6c6274c9bf795f0e9991"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libexpat-2.9.0-r0.apk;name=apk46;unpack=0"
-SRC_URI[apk46.sha256sum] = "7128bfe18b8a315b9cf90ddf0beffeee454648ae72ff7898ff7d7b09803a559d"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libexpat-2.11.0-r0.apk;name=apk46;unpack=0"
+SRC_URI[apk46.sha256sum] = "cf19455af9c5c9dcd3915294d299f743553855519431bba38577b8c4a23c4373"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libfdisk-2.42.3-r1.apk;name=apk47;unpack=0"
 SRC_URI[apk47.sha256sum] = "061e5c9c82eff00f806bd51bdd414d3ff6aaec99de02ed4c1b60f3e13578e2b7"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libffi-3.5.2-r1.apk;name=apk48;unpack=0"
-SRC_URI[apk48.sha256sum] = "9a67280b0c7c62db658c2d4d32ed1199903bef859c32dd4245e1a7e35c89ab4b"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libffi-3.8.2-r0.apk;name=apk48;unpack=0"
+SRC_URI[apk48.sha256sum] = "231d78957b26072bee17deab6cfc26c6ad3336ab52435f479ad63a2af1e6d1d4"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libidn2-2.3.8-r0.apk;name=apk49;unpack=0"
 SRC_URI[apk49.sha256sum] = "d02ffda4510652f89c5fb89cd2e7ff721afb0c74e7d75476ad60bebe7ac0ae20"
@@ -170,8 +170,8 @@ SRC_URI[apk54.sha256sum] = "b31e91371425d5f80c1db5cba2a849956b65c802add0b49de844
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libsmartcols-2.42.3-r1.apk;name=apk55;unpack=0"
 SRC_URI[apk55.sha256sum] = "e2a4b6c2e2f493100305b0e62b9b10454611a49625534b1b06a3bc8aa0087818"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libssl3-3.5.9-r0.apk;name=apk56;unpack=0"
-SRC_URI[apk56.sha256sum] = "20ac252b276d73f2c69c1d25f84537c7fba81caefc026c6be1094b394af2082e"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libssl3-3.5.9-r1.apk;name=apk56;unpack=0"
+SRC_URI[apk56.sha256sum] = "4aff30f84e7ac922b026f8b2dd574d91bb3bb01d22767a8a9a0a10c5ef64a44b"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/libunistring-1.4.2-r0.apk;name=apk57;unpack=0"
 SRC_URI[apk57.sha256sum] = "58abfcbce2459071c505771a572a79953d6043d72b643ed0d5285ca39cdaf85c"
@@ -227,17 +227,17 @@ SRC_URI[apk73.sha256sum] = "625cd378f8e26a0a559986c9647375ea77a6e6d72025b6959d60
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openrc-user-0.63.2-r0.apk;name=apk74;unpack=0"
 SRC_URI[apk74.sha256sum] = "2a219fe5b00e3b8e7e6c69b545839f46cdaad556a9948d2df8a1c953449e3070"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-keygen-10.3_p1-r1.apk;name=apk75;unpack=0"
-SRC_URI[apk75.sha256sum] = "e7214cdc3bfa4f10ea518de24dbc101e2462688473175654945ad2e7aebd52e0"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-keygen-10.3_p1-r2.apk;name=apk75;unpack=0"
+SRC_URI[apk75.sha256sum] = "c7ba694e102891f34cc53f143356ec28f961d5e98ac58e6333bec352bffed452"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-server-10.3_p1-r1.apk;name=apk76;unpack=0"
-SRC_URI[apk76.sha256sum] = "c1abf2e644d92fad2b4e08f4384104f2c1ef82235e0cd516f7872652bdc1718d"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-server-10.3_p1-r2.apk;name=apk76;unpack=0"
+SRC_URI[apk76.sha256sum] = "51d8d9821c862a71502d67e650b3c94da0e2a4c5e6175a227bc0db8a189dfbfd"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-server-common-10.3_p1-r1.apk;name=apk77;unpack=0"
-SRC_URI[apk77.sha256sum] = "3e30af7ab76ea13d8a084e4236dfe7abf8ac52f7a149785ef0d7b5587074700b"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-server-common-10.3_p1-r2.apk;name=apk77;unpack=0"
+SRC_URI[apk77.sha256sum] = "70a426c23ba878efded72aa9a771089ddfe4b95c18d30c0052e5cabf90048447"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-server-common-openrc-10.3_p1-r1.apk;name=apk78;unpack=0"
-SRC_URI[apk78.sha256sum] = "6ce56422087c0aeb95dbc87ec497abe859c8f1c1f827b33a6b912e752cc8984c"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/openssh-server-common-openrc-10.3_p1-r2.apk;name=apk78;unpack=0"
+SRC_URI[apk78.sha256sum] = "800fa605fe0e5618d541604839a9232fc96d189c5b4e55a6973f2577728f4e17"
 
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/partx-2.42.3-r1.apk;name=apk79;unpack=0"
 SRC_URI[apk79.sha256sum] = "ac6db4a2b9969f1c45d0b9d3244275d124c4bb6b04175cf53438d901e8a8a6b7"
@@ -299,8 +299,8 @@ SRC_URI[apk97.sha256sum] = "b665227577395cfd0b0d94f168bd8e7a557ae7513ee1b2e0ec87
 SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/xz-libs-5.8.4-r0.apk;name=apk98;unpack=0"
 SRC_URI[apk98.sha256sum] = "9be375832e747afe14f98e400e8b55d8f6fde25e41663090c81600628daab093"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/zlib-1.3.2-r1.apk;name=apk99;unpack=0"
-SRC_URI[apk99.sha256sum] = "1f77a542ac6634761b9fe38d8bdca19b154071dcfa25432e73f2bc8a0740a33f"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/zlib-1.4-r0.apk;name=apk99;unpack=0"
+SRC_URI[apk99.sha256sum] = "d3e30d012a3445222b0b4a28f1d4d97ce67387f8b48561921111696da174f0de"
 
-SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/zstd-libs-1.5.7-r2.apk;name=apk100;unpack=0"
-SRC_URI[apk100.sha256sum] = "2bb5136c89f5b0bbe1554c8915a3b520d5aa63ae2a51d4d821eb81698db5a818"
+SRC_URI += "${ALPINE_MIRROR}/${ALPINE_BRANCH}/main/${ALPINE_ARCH}/zstd-libs-1.6.0-r1.apk;name=apk100;unpack=0"
+SRC_URI[apk100.sha256sum] = "923a9b5fffbc8272ce65b67fa7f768a9e3ea55c395b36030dc11635f29645eae"
