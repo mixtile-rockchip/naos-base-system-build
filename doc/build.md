@@ -50,6 +50,7 @@ Before building, prepare the materials required for your build mode as described
 The currently supported core module and its build name are:
 
 - **Mixtile Core3588E**:`mixtile-core3588e-v2`
+- **Mixtile Edge 2**:`mixtile-edge2` (RK3568 vendor BSP; development image)
 
 Select the board through `MACHINE`:
 
@@ -109,6 +110,8 @@ Output directories:
 ```text
 package/development/mixtile-core3588e-v2/
 package/production/mixtile-core3588e-v2/
+package/development/mixtile-edge2/
+package/production/mixtile-edge2/
 ```
 
 Exports still require the OTA verification certificate; production exports also require the SSH CA public key. Prepare the boot signing private key, system encryption key and OTA signing private key in the image generator for final assembly.
