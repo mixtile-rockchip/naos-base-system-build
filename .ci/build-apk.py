@@ -49,6 +49,9 @@ def inspect_export(root):
         raise ValueError("Export has an invalid machine name")
     if data.get("profile") not in ("development", "production"):
         raise ValueError("Export has an invalid profile")
+    soc = data.get("soc", "rk3588")
+    if not isinstance(soc, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_+-]*", soc):
+        raise ValueError("Export has an invalid SoC family")
     if not isinstance(data.get("architecture"), str) or not re.fullmatch(
             r"[a-z0-9][a-z0-9_+-]*", data["architecture"]):
         raise ValueError("Export has an invalid target architecture")
@@ -100,12 +103,14 @@ def write_inputs_tar(root, data, destination):
                     raise ValueError("Export input changed during packaging: " + name)
 
 
-def apkbuild_path(profile):
+def apkbuild_path(profile, soc="rk3588"):
     if profile not in ("development", "production"):
         raise ValueError("Unsupported APK profile")
-    filename = PROJECT_ROOT / "apk" / profile / "rk3588" / "APKBUILD"
+    if not isinstance(soc, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_+-]*", soc):
+        raise ValueError("Export has an invalid SoC family")
+    filename = PROJECT_ROOT / "apk" / profile / soc / "APKBUILD"
     if filename.is_symlink() or not filename.is_file():
-        raise ValueError("The checked-in APKBUILD is missing for " + profile)
+        raise ValueError("The checked-in APKBUILD is missing for " + profile + "/" + soc)
     return filename
 
 
@@ -150,6 +155,7 @@ def apk_metadata(filename):
 def build(input_dir, output_dir, signing_key, public_key, version):
     input_dir = Path(input_dir)
     data = inspect_export(input_dir)
+    soc = data.get("soc", "rk3588")
     input_dir = input_dir.resolve()
     output_dir = Path(output_dir).resolve()
     if output_dir == input_dir or output_dir.is_relative_to(input_dir):
@@ -192,7 +198,7 @@ def build(input_dir, output_dir, signing_key, public_key, version):
         start.mkdir(parents=True)
         source = start / "inputs.tar"
         write_inputs_tar(input_dir, data, source)
-        shutil.copyfile(apkbuild_path(data["profile"]), start / "APKBUILD")
+        shutil.copyfile(apkbuild_path(data["profile"], soc), start / "APKBUILD")
         env = os.environ.copy()
         env.update({"ABUILD_CONF": "/dev/null", "ABUILD_USERDIR": str(userdir),
                     "ABUILD_USERCONF": str(userconf), "REPODEST": str(work / "packages"),

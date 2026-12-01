@@ -1,31 +1,40 @@
 GitLab CI builds
 
-The first stage has four jobs, each with its own artifact archive:
-  build-development-image    Development factory image, NAOS_PACKAGE=0.
-  build-development-inputs   Development image-generator inputs, NAOS_PACKAGE=1.
-  build-production-image     Production factory image, NAOS_PACKAGE=0.
-  build-production-inputs    Production image-generator inputs, NAOS_PACKAGE=1.
+The first stage has four job types per supported machine, each with its own
+artifact archive:
+  build-development-image[-MACHINE]    Development factory image, NAOS_PACKAGE=0.
+  build-development-inputs[-MACHINE]   Development image-generator inputs, NAOS_PACKAGE=1.
+  build-production-image[-MACHINE]     Production factory image, NAOS_PACKAGE=0.
+  build-production-inputs[-MACHINE]    Production image-generator inputs, NAOS_PACKAGE=1.
 
-They use the yocto runner and yocto-runner:ubuntu-24.04-kas as a non-root user.
-Jobs in this project are serialized to reuse its Yocto downloads and sstate
-cache. Only a numeric MACHINE-X.Y.Z release tag creates a pipeline and starts
-all four jobs automatically; the tag helper verifies the selected MACHINE.
+Supported machines:
+  mixtile-core3588e-v2   RK3588, APKBUILD directory rk3588.
+  mixtile-edge2          RK3568, APKBUILD directory rk3568.
+
+The core3588e jobs keep the original job names; the Edge2 jobs use the -edge2
+suffix. They use the yocto runner and yocto-runner:ubuntu-24.04-kas as a
+non-root user. Jobs in this project are serialized per MACHINE to reuse its
+Yocto downloads and sstate cache. Only a numeric MACHINE-X.Y.Z release tag
+creates a pipeline, and each machine's jobs run only for tags of that machine:
+the tag helper verifies the selected MACHINE.
 Branch pushes do not create pipelines.
 Each image job waits for the matching inputs job and reuses the Yocto caches.
 It does not download the input artifact archive.
 
-The second stage has package-development and package-production. Each downloads
-only its matching inputs job's artifacts, not either factory image archive.
-It uses apk-builder-runner and seapapa/apkbuild:latest. The two runners do not
-share a working directory or Yocto caches.
+The second stage has package-development[-MACHINE] and
+package-production[-MACHINE] jobs. Each downloads only its matching inputs
+job's artifacts, not either factory image archive. It uses apk-builder-runner
+and seapapa/apkbuild:latest. The two runners do not share a working directory
+or Yocto caches.
 
 Build variables
-  MACHINE=mixtile-core3588e-v2    Select the board.
+  MACHINE=mixtile-core3588e-v2    Select the board (set per CI job).
   NAOS_OTA=0                    Set 1 to generate system and bootloader OTA bundles.
   NAOS_VERSION                   Release builds use the version from the tag.
   NAOS_BUILD_ID                  Release builds use the pipeline creation time in UTC
                                  to the hour (YYYYMMDDTHHZ, e.g. 20261126T07Z).
                                  Set explicitly to override.
+  NAOS_SOC_FAMILY                SoC family exported for APK selection (rk3588/rk3568).
 
 Each CI job fixes its own profile and image/export mode. Local kas builds
 retain NAOS_PACKAGE=0. Other feature defaults come from the selected kas
@@ -35,15 +44,19 @@ leaves them disabled.
 APK releases
   A tag must exactly match MACHINE-X.Y.Z, for example:
     mixtile-core3588e-v2-1.0.0
+    mixtile-edge2-1.0.0
   The tag sets the NAOS and APK version to 1.0.0; the APK revision is r0.
   Each package job runs automatically when its matching input build succeeds.
   Branch pipelines do not publish APKs.
 
-The selected apk/development/rk3588/APKBUILD or apk/production/rk3588/APKBUILD
-packages the complete verified export without changing its inner files or
+The export selects apk/PROFILE/SOC/APKBUILD from its soc field:
+  apk/development/rk3588/APKBUILD, apk/production/rk3588/APKBUILD
+  apk/development/rk3568/APKBUILD, apk/production/rk3568/APKBUILD
+The APKBUILD content is the same; the directory records the SoC family.
+It packages the complete verified export without changing its inner files or
 archives. The package names distinguish the profiles:
-  Development: MACHINE-alpine-dev, for example mixtile-core3588e-v2-alpine-dev.
-  Production:  MACHINE-alpine-prod, for example mixtile-core3588e-v2-alpine-prod.
+  Development: MACHINE-alpine-dev, for example mixtile-edge2-alpine-dev.
+  Production:  MACHINE-alpine-prod, for example mixtile-edge2-alpine-prod.
 Both packages are published to the same repository directory and index:
   https://packages.naos.ai/repository/x86_64/
 The installed export is at /usr/share/naos/image-inputs/PROFILE/MACHINE.
@@ -98,6 +111,7 @@ Caches
 
 Artifacts contain only firmware, OTA bundles, SBOM files and image-generator
 exports that the selected build produced. They expire after one week.
-Factory images use .img.zst compression to avoid duplicating A/B payloads in
+Factory images use .img.xz compression to avoid duplicating A/B payloads in
 the artifact archive. Restore the raw image before flashing:
-  zstd --long=28 -d naos-mixtile-core3588e-v2.img.zst
+  xz -T1 -d naos-mixtile-core3588e-v2.img.xz
+  xz -T1 -d naos-mixtile-edge2.img.xz

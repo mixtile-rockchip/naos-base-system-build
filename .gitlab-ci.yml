@@ -9,7 +9,6 @@ workflow:
 
 variables:
   GIT_DEPTH: "1"
-  MACHINE: "mixtile-core3588e-v2"
   NAOS_OTA: "0"
 
 .yocto-build:
@@ -17,7 +16,7 @@ variables:
   image: yocto-runner:ubuntu-24.04-kas
   tags:
     - yocto
-  resource_group: yocto-${CI_PROJECT_ID}
+  resource_group: yocto-${CI_PROJECT_ID}-${MACHINE}
   rules:
     - if: *release_tag
       when: on_success
@@ -54,8 +53,28 @@ variables:
     paths:
       - package/${NAOS_PROFILE}/${MACHINE}/
 
+# A release tag names exactly one machine. Each machine's jobs only run for
+# tags of that machine, so one tag never builds or packages another board.
+.core3588e:
+  variables:
+    MACHINE: "mixtile-core3588e-v2"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^mixtile-core3588e-v2-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
+      when: on_success
+    - when: never
+
+.edge2:
+  variables:
+    MACHINE: "mixtile-edge2"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^mixtile-edge2-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
+      when: on_success
+    - when: never
+
 build-development-image:
-  extends: .yocto-image
+  extends:
+    - .yocto-image
+    - .core3588e
   variables:
     NAOS_PROFILE: development
   needs:
@@ -63,12 +82,16 @@ build-development-image:
       artifacts: false
 
 build-development-inputs:
-  extends: .yocto-inputs
+  extends:
+    - .yocto-inputs
+    - .core3588e
   variables:
     NAOS_PROFILE: development
 
 build-production-image:
-  extends: .yocto-image
+  extends:
+    - .yocto-image
+    - .core3588e
   variables:
     NAOS_PROFILE: production
   needs:
@@ -76,7 +99,43 @@ build-production-image:
       artifacts: false
 
 build-production-inputs:
-  extends: .yocto-inputs
+  extends:
+    - .yocto-inputs
+    - .core3588e
+  variables:
+    NAOS_PROFILE: production
+
+build-development-image-edge2:
+  extends:
+    - .yocto-image
+    - .edge2
+  variables:
+    NAOS_PROFILE: development
+  needs:
+    - job: build-development-inputs-edge2
+      artifacts: false
+
+build-development-inputs-edge2:
+  extends:
+    - .yocto-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: development
+
+build-production-image-edge2:
+  extends:
+    - .yocto-image
+    - .edge2
+  variables:
+    NAOS_PROFILE: production
+  needs:
+    - job: build-production-inputs-edge2
+      artifacts: false
+
+build-production-inputs-edge2:
+  extends:
+    - .yocto-inputs
+    - .edge2
   variables:
     NAOS_PROFILE: production
 
@@ -87,11 +146,7 @@ build-production-inputs:
     - apk-builder-runner
   variables:
     NAOS_PACKAGE: "1"
-  rules:
-    - if: *release_tag
-      when: on_success
-    - when: never
-  resource_group: apk-repository-${NAOS_PROFILE}
+  resource_group: apk-repository-${NAOS_PROFILE}-${MACHINE}
   before_script:
     - |
       if [ "$(id -u)" = 0 ]; then
@@ -101,8 +156,11 @@ build-production-inputs:
       fi
   script:
     - sh .ci/package-apk.sh
+
 package-development:
-  extends: .package-inputs
+  extends:
+    - .package-inputs
+    - .core3588e
   variables:
     NAOS_PROFILE: development
   needs:
@@ -110,9 +168,31 @@ package-development:
       artifacts: true
 
 package-production:
-  extends: .package-inputs
+  extends:
+    - .package-inputs
+    - .core3588e
   variables:
     NAOS_PROFILE: production
   needs:
     - job: build-production-inputs
+      artifacts: true
+
+package-development-edge2:
+  extends:
+    - .package-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: development
+  needs:
+    - job: build-development-inputs-edge2
+      artifacts: true
+
+package-production-edge2:
+  extends:
+    - .package-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: production
+  needs:
+    - job: build-production-inputs-edge2
       artifacts: true

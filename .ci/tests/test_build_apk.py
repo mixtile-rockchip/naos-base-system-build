@@ -102,6 +102,28 @@ class BuildApkTests(unittest.TestCase):
                 self.assertIn('pkgname="${NAOS_APK_MACHINE}-alpine' + suffix + '"', text)
                 self.assertEqual(packaging.apkbuild_path(profile).parent.name, "rk3588")
 
+    def test_soc_family_selects_the_checked_in_apkbuild(self):
+        for profile in ("development", "production"):
+            with self.subTest(profile=profile):
+                for soc in ("rk3588", "rk3568"):
+                    path = packaging.apkbuild_path(profile, soc)
+                    self.assertEqual(path.parent.parent.name, profile)
+                    self.assertEqual(path.parent.name, soc)
+        with self.assertRaisesRegex(ValueError, "SoC family"):
+            packaging.apkbuild_path("development", "../rk3588")
+        with self.assertRaisesRegex(ValueError, "APKBUILD is missing"):
+            packaging.apkbuild_path("development", "rk9999")
+
+    def test_export_soc_family_is_validated(self):
+        self.document["soc"] = "rk3568"
+        self.write_manifest()
+        data = packaging.inspect_export(self.inputs)
+        self.assertEqual(data["soc"], "rk3568")
+        self.document["soc"] = "../bad"
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "SoC family"):
+            packaging.inspect_export(self.inputs)
+
     def test_checked_in_apkbuilds_copy_verified_inputs_to_the_selected_profile(self):
         source = self.root / "src"
         shutil.copytree(self.inputs, source / "inputs")
