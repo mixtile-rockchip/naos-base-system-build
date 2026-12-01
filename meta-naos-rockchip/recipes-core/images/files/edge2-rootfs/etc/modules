@@ -1,0 +1,4 @@
+af_packet
+ipv6
+brcmfmac
+hci_uart

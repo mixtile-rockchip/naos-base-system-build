@@ -1,0 +1,56 @@
+From: NAOS maintainers
+Subject: [PATCH] Fix the RK3568 EVB target for the Mixtile Edge 2
+
+The vendor RK3568 EVB target references evb_rk3562.o, leaves a stray
+#endif in evb_rk3568.c, and trips -Werror on an unused helper. Keep the
+RK3568 board target buildable for the Edge 2 BSP.
+
+Upstream-Status: Inappropriate [vendor branch bug workaround]
+---
+diff --git a/arch/arm/mach-rockchip/bootm.c b/arch/arm/mach-rockchip/bootm.c
+index a36198fb..3fe33ddd 100644
+--- a/arch/arm/mach-rockchip/bootm.c
++++ b/arch/arm/mach-rockchip/bootm.c
+@@ -23,7 +23,7 @@ DECLARE_GLOBAL_DATA_PTR;
+ 
+ extern struct bootm_headers images;
+ 
+-static int bootm_image_populate_dtb(void *img)
++static int __maybe_unused bootm_image_populate_dtb(void *img)
+ {
+ 	ulong fdt_addr_r = env_get_ulong("fdt_addr_r", 16, 0);
+ 
+diff --git a/board/rockchip/evb_rk3568/Makefile b/board/rockchip/evb_rk3568/Makefile
+index a96a1786..0f240a54 100644
+--- a/board/rockchip/evb_rk3568/Makefile
++++ b/board/rockchip/evb_rk3568/Makefile
+@@ -3,4 +3,4 @@
+ # Copyright (c) 2025 Rockchip Electronics Co,. Ltd.
+ #
+ 
+-obj-y += evb_rk3562.o
++obj-y += evb_rk3568.o
+diff --git a/board/rockchip/evb_rk3568/evb_rk3568.c b/board/rockchip/evb_rk3568/evb_rk3568.c
+index 84480bf3..2accce7e 100644
+--- a/board/rockchip/evb_rk3568/evb_rk3568.c
++++ b/board/rockchip/evb_rk3568/evb_rk3568.c
+@@ -23,4 +23,3 @@ int board_usb_init(int index, enum usb_init_type init)
+ {
+ 	return dwc3_uboot_init(&dwc3_device_data);
+ }
+-#endif
+diff --git a/include/configs/rk3568_common.h b/include/configs/rk3568_common.h
+--- a/include/configs/rk3568_common.h
++++ b/include/configs/rk3568_common.h
+@@ -9,0 +10,11 @@
++
++#define CONFIG_ROCKUSB_G_DNL_PID	0x350a
++
++/* RK3568 secure OTP layout, matching Rockchip's vendor U-Boot. */
++#define OTP_UBOOT_ROLLBACK_OFFSET	0xe0
++#define OTP_UBOOT_ROLLBACK_WORDS	2	/* 64 bits, 2 words */
++#define OTP_ALL_ONES_NUM_BITS		32
++#define OTP_SECURE_BOOT_ENABLE_ADDR	0x80
++#define OTP_SECURE_BOOT_ENABLE_SIZE	2
++#define OTP_RSA_HASH_ADDR		0x90
++#define OTP_RSA_HASH_SIZE		32

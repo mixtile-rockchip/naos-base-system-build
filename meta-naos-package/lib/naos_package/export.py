@@ -56,6 +56,12 @@ def _label(value):
     return value
 
 
+def _soc(value):
+    _require(isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+-]*', value)
+             and value not in ('.', '..'), 'Invalid SoC family')
+    return value
+
+
 def digest(path):
     with Path(path).open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -154,6 +160,7 @@ def effective_layout(original, system_encryption):
 
 def collect(inputs, deploy, layout_file, output, settings):
     machine, profile = _label(settings['machine']), _label(settings['profile'])
+    soc = _soc(settings.get('soc') or 'rk3588')
     _require(profile in ('development', 'production'), 'Unknown package profile')
     output.mkdir(parents=True, exist_ok=True)
     _require(not any(output.iterdir()), 'Collect output must be empty')
@@ -171,7 +178,7 @@ def collect(inputs, deploy, layout_file, output, settings):
     for source, name, role in (
         (rootfs, 'rootfs.tar.gz', 'rootfs'),
         (deploy / 'Image', 'Image', 'kernel'),
-        (deploy / settings['dtb'], settings['dtb'], 'kernel_dtb'),
+        (deploy / settings.get('dtb_source', settings['dtb']), settings['dtb'], 'kernel_dtb'),
         (inputs / 'initramfs/initramfs.cpio.gz', 'initramfs.cpio.gz', 'initramfs_template'),
         (deploy / 'resource.img', 'resource.img', 'kernel_resource'),
         (deploy / 'naos-uboot-env.bin', 'naos-uboot-env.bin', 'initial_environment'),
@@ -191,11 +198,15 @@ def collect(inputs, deploy, layout_file, output, settings):
              'Unexpected initramfs key-fingerprint target')
     bootloader = inputs / 'bootloader'
     actual = {p.relative_to(bootloader).as_posix() for p in bootloader.rglob('*') if p.is_file()}
-    _require(BOOTLOADER_FIXED <= actual, 'Incomplete early bootloader inputs')
-    firmware = actual - BOOTLOADER_FIXED
-    _require(len(firmware) == len(FIRMWARE_PATTERNS)
-             and all(sum(bool(re.fullmatch(pattern, p)) for p in firmware) == 1
-                     for pattern in FIRMWARE_PATTERNS), 'Unexpected bootloader package files')
+    if soc == 'rk3568':
+        required = {'uboot.img', 'idblock.bin', 'MiniLoaderAll.bin', 'bootloader.json'}
+        _require(required <= actual and actual == required, 'Unexpected or incomplete bootloader package files')
+    else:
+        _require(BOOTLOADER_FIXED <= actual, 'Incomplete early bootloader inputs')
+        firmware = actual - BOOTLOADER_FIXED
+        _require(len(firmware) == len(FIRMWARE_PATTERNS)
+                 and all(sum(bool(re.fullmatch(pattern, p)) for p in firmware) == 1
+                         for pattern in FIRMWARE_PATTERNS), 'Unexpected bootloader package files')
     for name in sorted(actual):
         source = bootloader / name
         _require(not source.is_symlink(), 'Bootloader package inputs must be ordinary files')
@@ -213,14 +224,16 @@ def collect(inputs, deploy, layout_file, output, settings):
     records['partition-layout.json'] = _record(output / 'partition-layout.json', 'partition_layout')
     exported = {
         'schema_version': 1, 'stage': 'before-filesystem-compression-encryption-and-signing',
-        'machine': machine, 'profile': profile, 'version': settings['version'],
+        'machine': machine, 'profile': profile, 'soc': soc, 'version': settings['version'],
         'build_id': settings['build_id'], 'architecture': settings['architecture'],
         'source_date_epoch': metadata['source_date_epoch'], 'kernel_release': metadata['kernel_release'],
         'input_files': dict(sorted(records.items())),
         'defaults': {key: settings[key] for key in
                      ('secure_boot', 'system_encryption', 'data_encryption', 'ota', 'sbom')},
-        'otp': {'burn_public_key_hash': False, 'property': '/signature/key-dev/burn-key-hash',
-                'target': 'SPL control DTB', 'execution': 'device SPL after successful U-Boot FIT verification'},
+        'otp': ({'burn_public_key_hash': False, 'property': None, 'target': None,
+                 'execution': None} if soc == 'rk3568' else
+                {'burn_public_key_hash': False, 'property': '/signature/key-dev/burn-key-hash',
+                 'target': 'SPL control DTB', 'execution': 'device SPL after successful U-Boot FIT verification'}),
         'rootfs': {'archive': 'rootfs.tar.gz', 'format': 'tar+gzip',
                    'preserve': ['numeric_uid_gid', 'mode', 'symlinks', 'hardlinks', 'device_nodes'],
                    'squashfs': {'compression': 'zstd', 'root_uid': 0, 'root_gid': 0,
@@ -274,6 +287,8 @@ def collect(inputs, deploy, layout_file, output, settings):
 def verify(root):
     document = _json(root / 'export.json')
     _require(document.get('schema_version') == 1, 'Unsupported generator package schema')
+    if 'soc' in document:
+        _soc(document['soc'])
     expected = document['input_files']
     actual = {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}
     _require(actual == set(expected) | {'export.json'}, 'Export contains missing or unexpected files')
