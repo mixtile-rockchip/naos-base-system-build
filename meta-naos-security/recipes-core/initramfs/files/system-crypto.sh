@@ -248,9 +248,34 @@ naos_prepare_encrypted_system() {
     case "$naos_system_crypto_sectors" in ''|*[!0-9]*) fatal "invalid selected system capacity" ;; esac
     [ "$naos_system_crypto_sectors" -gt 0 ] || fatal "selected system partition is empty"
     naos_system_crypto_key=$(cat "$naos_system_crypto_selected_key") || fatal "cannot read the verified system key"
+    naos_system_crypto_uuid=$(cat /proc/sys/kernel/random/uuid) || fatal "cannot create a unique system key description"
+    case "$naos_system_crypto_uuid" in
+        ''|*[!a-fA-F0-9-]*) fatal "invalid system key description" ;;
+    esac
+    # Logon keys require a qualified description (a colon that is not the
+    # first character); the dm-crypt spec below must use the same value.
+    naos_system_crypto_desc=naos:system-$naos_system_crypto_uuid
+    # Keep the plaintext key out of the dm-crypt table, sysfs and the kernel
+    # log: load it as a non-readable logon key and reference only its
+    # description. dm-crypt copies the payload at table load, so revoke it
+    # immediately afterwards.
+    naos_system_crypto_logon_key=$(printf "$(printf '%s' "$naos_system_crypto_key" | \
+        sed 's/../\\x&/g')" | keyctl padd logon "$naos_system_crypto_desc" @u) ||
+        fatal "cannot load the system logon key"
+    case "$naos_system_crypto_logon_key" in
+        ''|*[!0-9]*) fatal "system logon key returned an invalid key identifier" ;;
+    esac
+    if keyctl print "$naos_system_crypto_logon_key" >/dev/null 2>&1; then
+        printf 'NAOS: warning: system logon key is readable from userspace\n' >&2
+    else
+        printf 'NAOS: system logon key is not readable from userspace\n'
+    fi
     dmsetup --noudevsync --readonly create naos-system --table \
-        "0 $naos_system_crypto_sectors crypt aes-cbc-plain $naos_system_crypto_key 0 $naos_system_crypto_raw 0" || fatal "cannot create the read-only encrypted system mapping"
-    unset naos_system_crypto_key
+        "0 $naos_system_crypto_sectors crypt aes-cbc-plain :32:logon:$naos_system_crypto_desc 0 $naos_system_crypto_raw 0" || fatal "cannot create the read-only encrypted system mapping"
+    keyctl revoke "$naos_system_crypto_logon_key" 2>/dev/null || true
+    keyctl unlink "$naos_system_crypto_logon_key" @u 2>/dev/null || true
+    printf 'NAOS: system crypt table: %s\n' "$(dmsetup table naos-system)"
+    unset naos_system_crypto_key naos_system_crypto_logon_key naos_system_crypto_desc naos_system_crypto_uuid
     dmsetup --noudevsync mknodes naos-system || fatal "cannot create the system mapper node"
     system_mount=$(naos_system_mapper_for_raw "$naos_system_crypto_raw") || fatal "system mapper does not match the selected partition"
 }

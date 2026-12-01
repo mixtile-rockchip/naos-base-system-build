@@ -4,8 +4,8 @@
 python () {
     if d.getVar("NAOS_SECURE_BOOT") != "1":
         return
-    if d.getVar("MACHINE") != "mixtile-core3588e-v2":
-        bb.fatal("NAOS secure boot is currently implemented only for mixtile-core3588e-v2")
+    if d.getVar("MACHINE") not in ("mixtile-core3588e-v2", "mixtile-edge2"):
+        bb.fatal("NAOS secure boot is currently implemented only for Rockchip FIT machines")
     directory = d.getVar("NAOS_SECURE_BOOT_KEY_DIR") or ""
     import os
     if not os.path.isabs(directory) or any(c.isspace() or c in '\"$`\\\\' for c in directory):

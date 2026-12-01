@@ -13,12 +13,14 @@ SRC_URI = "${@d.getVar('NAOS_RK_TEE_USER_URI') + ';name=tee;destsuffix=rk-tee-us
     ${NAOS_SECURITY_TOOL_URI};name=tools;destsuffix=security-tool \
 "
 SRCREV_tee = "957bd3aa88589a2c78bc12867ef082675f464e19"
+SRCREV_tee:mixtile-edge2 = "e92df7e3b1a5b97a15216943d617098fe3bdf8df"
+NAOS_RK_TEE_USER_URI:mixtile-edge2 = "git://github.com/mixtile-rockchip/mixtile-sdk-android-rk-platform-system-rk_tee_user.git;protocol=https;branch=rk3566-rk3568-rkr6"
 SRCREV_tools = "${NAOS_SECURITY_TOOL_SRCREV}"
 SRCREV_FORMAT = "tee_tools"
 S = "${UNPACKDIR}/rk-tee-user"
 B = "${WORKDIR}/build"
 
-COMPATIBLE_MACHINE = "${@'^mixtile-core3588e-v2$' if d.getVar('NAOS_SYSTEM_ENCRYPTION') == '1' else '^$'}"
+COMPATIBLE_MACHINE = "${@'^mixtile-core3588e-v2$|^mixtile-edge2$' if d.getVar('NAOS_SYSTEM_ENCRYPTION') == '1' or d.getVar('NAOS_TEE_KEYBOX_TEST') == '1' or (d.getVar('NAOS_DATA_ENCRYPTION') == '1' and d.getVar('NAOS_DATA_ENCRYPTION_PROVIDER') == 'rk3568-huk-keybox') else '^$'}"
 NAOS_SYSTEM_KEY_DIR ?= "${NAOS_PROJECT_ROOT}/key/system-encryption"
 NAOS_PACKAGE ?= "0"
 RK_HUK_KEYBOX_UUID = "6bada6f2-74f7-49cc-8d0f-4195a3c62fb0"
@@ -54,7 +56,7 @@ python do_configure() {
     import uuid
 
     key = None
-    if d.getVar("NAOS_PACKAGE") != "1":
+    if d.getVar("NAOS_PACKAGE") != "1" and d.getVar("NAOS_SYSTEM_ENCRYPTION") == "1":
         key_path = Path(d.getVar("NAOS_SYSTEM_KEY_DIR")) / "system.key"
         try:
             if key_path.is_symlink():
@@ -77,8 +79,10 @@ python do_configure() {
         fields[0], fields[1], fields[2], ", ".join("0x%02x" % value for value in identity.bytes[8:]))
     # Keep the pinned external SDK derivation API, TA devkit and its native
     # default TA signing; the CA/TA implementation comes only from our project.
+    (source / "v2/host/keybox_app").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(tools / "ca/main.c", source / "v2/host/keybox_app/main.c")
     ta = source / "v2/ta/keybox_app"
+    (ta / "include").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(tools / "ta/keybox.c", ta / "keybox.c")
     header = (tools / "include/ta_keybox.h.in").read_text()
     header = header.replace("@TA_KEYBOX_UUID@", definition)
@@ -114,7 +118,11 @@ do_install() {
     install -d ${D}${bindir} ${D}/lib/optee_armtz
     install -m 0755 ${B}/host/keybox_app ${D}${bindir}/keybox_app
     install -m 0644 ${B}/ta/${RK_HUK_KEYBOX_UUID}.ta ${D}/lib/optee_armtz/${RK_HUK_KEYBOX_UUID}.ta
-    if [ "${NAOS_PACKAGE}" != 1 ]; then
+    # The kernel trusted-key backend matches the vendor f04a0fe7 TA by UUID.
+    # It is not an early TA in the RK3568 BL32, so ship the SDK-signed copy.
+    install -m 0644 ${S}/v2/export-ta_arm32/ta/f04a0fe7-1f5d-4b9b-abf7-619b85b4ce8c.ta \
+        ${D}/lib/optee_armtz/f04a0fe7-1f5d-4b9b-abf7-619b85b4ce8c.ta
+    if [ "${NAOS_PACKAGE}" != 1 ] && [ "${NAOS_SYSTEM_ENCRYPTION}" = 1 ]; then
         install -d ${D}${libdir}/naos
         install -m 0644 ${B}/system-key.sha256 ${D}${libdir}/naos/system-key.sha256
     fi

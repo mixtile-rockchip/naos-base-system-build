@@ -36,6 +36,53 @@ naos_userdata_crypto_check_q900() {
 }
 
 naos_userdata_crypto_key() {
+    if [ "$naos_userdata_keybox" -eq 1 ]; then
+        # The RK BL32 does not enumerate the kernel trusted-keys TA, so wrap
+        # the 64-byte XTS key as two 32-byte halves with the KeyBox TA.
+        if [ "$1" = generate ]; then
+            (umask 077; dd if=/dev/urandom of="$naos_crypto_tmp/full.bin" \
+                bs=1 count=64 2>/dev/null) || return 1
+            (umask 077; hexdump -v -e '/1 "%02x"' "$naos_crypto_tmp/full.bin" | \
+                tr -d ' \n' >"$naos_crypto_tmp/full.hex") || return 1
+            [ "$(stat -c %s "$naos_crypto_tmp/full.hex")" = 128 ] || return 1
+            (umask 077; dd if="$naos_crypto_tmp/full.hex" \
+                of="$naos_crypto_tmp/half-a.hex" bs=64 count=1 2>/dev/null) || return 1
+            (umask 077; dd if="$naos_crypto_tmp/full.hex" \
+                of="$naos_crypto_tmp/half-b.hex" bs=64 skip=1 count=1 2>/dev/null) || return 1
+            [ "$(stat -c %s "$naos_crypto_tmp/half-a.hex")" = 64 ] || return 1
+            [ "$(stat -c %s "$naos_crypto_tmp/half-b.hex")" = 64 ] || return 1
+            keybox_app seal "$naos_crypto_tmp/half-a.hex" "$naos_crypto_tmp/half-a.blob" || return 1
+            keybox_app seal "$naos_crypto_tmp/half-b.hex" "$naos_crypto_tmp/half-b.blob" || return 1
+            cat "$naos_crypto_tmp/half-a.blob" "$naos_crypto_tmp/half-b.blob" \
+                >"$naos_crypto_tmp/sealed.bin" || return 1
+            [ "$(stat -c %s "$naos_crypto_tmp/sealed.bin")" = 200 ] || return 1
+            # naos-data-key stores the sealed envelope as lowercase ASCII hex.
+            hexdump -v -e '/1 "%02x"' "$naos_crypto_tmp/sealed.bin" | tr -d ' \n' \
+                >"$naos_crypto_blob" || return 1
+            [ "$(stat -c %s "$naos_crypto_blob")" = 400 ] || return 1
+            (umask 077; cat "$naos_crypto_tmp/half-a.hex" "$naos_crypto_tmp/half-b.hex" \
+                >"$naos_crypto_tmp/key.hex") || return 1
+        elif [ "$1" = load ]; then
+            (umask 077; printf "$(sed 's/../\\x&/g' "$naos_crypto_blob")" \
+                >"$naos_crypto_tmp/sealed.bin") || return 1
+            [ "$(stat -c %s "$naos_crypto_tmp/sealed.bin")" = 200 ] || return 1
+            (umask 077; dd if="$naos_crypto_tmp/sealed.bin" \
+                of="$naos_crypto_tmp/half-a.blob" bs=100 count=1 2>/dev/null) || return 1
+            (umask 077; dd if="$naos_crypto_tmp/sealed.bin" \
+                of="$naos_crypto_tmp/half-b.blob" bs=100 skip=1 count=1 2>/dev/null) || return 1
+            keybox_app unseal "$naos_crypto_tmp/half-a.blob" "$naos_crypto_tmp/half-a.key" || return 1
+            keybox_app unseal "$naos_crypto_tmp/half-b.blob" "$naos_crypto_tmp/half-b.key" || return 1
+            (umask 077; cat "$naos_crypto_tmp/half-a.key" "$naos_crypto_tmp/half-b.key" \
+                >"$naos_crypto_tmp/key.hex") || return 1
+        else
+            return 1
+        fi
+        naos_crypto_keybox_key=$(cat "$naos_crypto_tmp/key.hex") || return 1
+        [ "${#naos_crypto_keybox_key}" -eq 128 ] || return 1
+        case "$naos_crypto_keybox_key" in *[!0-9a-f]*) return 1 ;; esac
+        printf '%s\n' "$naos_crypto_keybox_key"
+        return 0
+    fi
     if [ "$naos_crypto_key_type" = logon ]; then
         /usr/bin/keybox_app "userdata-$1" "$naos_crypto_desc" "$naos_crypto_blob"
     elif [ "$1" = generate ]; then
@@ -51,6 +98,13 @@ naos_prepare_encrypted_userdata() {
     naos_crypto_disk=$2
     naos_crypto_partno=$3
     naos_crypto_board=${4:-}
+    naos_userdata_keybox=0
+    if [ -e /usr/lib/naos/userdata-keybox ] || [ -L /usr/lib/naos/userdata-keybox ]; then
+        [ -f /usr/lib/naos/userdata-keybox ] && [ ! -L /usr/lib/naos/userdata-keybox ] ||
+            fatal "invalid userdata keybox feature file"
+        [ "$(cat /usr/lib/naos/userdata-keybox)" = 1 ] || fatal "invalid userdata keybox feature value"
+        naos_userdata_keybox=1
+    fi
     naos_userdata_crypto_pending=0
     [ -b "$naos_crypto_raw" ] || fatal "raw userdata is not a block device"
     naos_userdata_crypto_misc=$(readlink -f /dev/naos/misc) ||
@@ -95,7 +149,22 @@ naos_prepare_encrypted_userdata() {
     naos_crypto_tmp=$(umask 077; mktemp -d /run/naos-userdata-key.XXXXXX) ||
         fatal "cannot create private userdata blob staging directory"
     naos_crypto_blob=$naos_crypto_tmp/sealed.hex
+    naos_userdata_crypto_pid=
+    if [ "$naos_userdata_keybox" -eq 1 ]; then
+        mkdir -p /run/naos/tee-storage
+        chmod 0700 /run/naos/tee-storage
+        (cd /run/naos/tee-storage && exec /usr/sbin/tee-supplicant /dev/teepriv0) \
+            >"$naos_crypto_tmp/supplicant.log" 2>&1 &
+        naos_userdata_crypto_pid=$!
+        sleep 1
+    fi
 
+    if [ "$naos_userdata_keybox" -eq 1 ]; then
+        naos_crypto_key_type=keybox
+        # Logon keys require a qualified description (a colon that is not the
+        # first character), and dm-crypt must reference the identical string.
+        naos_crypto_desc=naos:userdata-$naos_crypto_uuid
+    fi
     if [ "$naos_crypto_state" = empty ]; then
         naos_crypto_key=$(naos_userdata_crypto_key generate) ||
             fatal "userdata key generation failed"
@@ -106,10 +175,17 @@ naos_prepare_encrypted_userdata() {
         naos_crypto_key=$(naos_userdata_crypto_key load) ||
             fatal "userdata key unsealing failed"
     fi
-    case "$naos_crypto_key" in
-        ''|*[!0-9]*) fatal "userdata key creation returned an invalid key identifier" ;;
-    esac
-    [ "$naos_crypto_key" -gt 0 ] || fatal "userdata key creation returned an invalid key identifier"
+    if [ "$naos_userdata_keybox" -eq 1 ]; then
+        [ "${#naos_crypto_key}" -eq 128 ] || fatal "userdata keybox key has an invalid length"
+        case "$naos_crypto_key" in
+            ''|*[!0-9a-f]*) fatal "userdata keybox key is not lowercase hex" ;;
+        esac
+    else
+        case "$naos_crypto_key" in
+            ''|*[!0-9]*) fatal "userdata key creation returned an invalid key identifier" ;;
+        esac
+        [ "$naos_crypto_key" -gt 0 ] || fatal "userdata key creation returned an invalid key identifier"
+    fi
     if [ "$naos_crypto_state" = empty ]; then
         if [ "$naos_crypto_key_type" = trusted ]; then
             (umask 077; keyctl pipe "$naos_crypto_key" >"$naos_crypto_blob") ||
@@ -123,8 +199,12 @@ naos_prepare_encrypted_userdata() {
             fatal "cannot persist initial userdata key metadata"
         naos_crypto_state=initializing
     fi
-    rm -f "$naos_crypto_blob"
-    rmdir "$naos_crypto_tmp"
+    if [ -n "$naos_userdata_crypto_pid" ]; then
+        kill "$naos_userdata_crypto_pid" 2>/dev/null || true
+        wait "$naos_userdata_crypto_pid" 2>/dev/null || true
+        naos_userdata_crypto_pid=
+    fi
+    rm -rf "$naos_crypto_tmp"
 
     if [ "$naos_crypto_state" = initializing ]; then
         # The durable record authorizes completing the initial growth/format.
@@ -148,9 +228,34 @@ naos_prepare_encrypted_userdata() {
 
     # Do not discard: the cipher mapping must not expose raw key bytes or
     # forward trim to the underlying userdata partition.
-    dmsetup --noudevsync create naos-userdata --table \
-        "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:$naos_crypto_key_type:$naos_crypto_desc 0 $naos_crypto_raw 0" ||
-        fatal "cannot create encrypted userdata mapping"
+    if [ "$naos_userdata_keybox" -eq 1 ]; then
+        # Keep the unsealed XTS key out of the dm-crypt table, sysfs and the
+        # kernel log: load it into the user keyring as a non-readable logon
+        # key and reference only its description. dm-crypt copies the payload
+        # when the table loads, so the key is revoked immediately afterwards.
+        naos_crypto_logon_key=$(printf "$(printf '%s' "$naos_crypto_key" | \
+            sed 's/../\\x&/g')" | keyctl padd logon "$naos_crypto_desc" @u) ||
+            fatal "cannot load the userdata logon key"
+        case "$naos_crypto_logon_key" in
+            ''|*[!0-9]*) fatal "userdata logon key returned an invalid key identifier" ;;
+        esac
+        if keyctl print "$naos_crypto_logon_key" >/dev/null 2>&1; then
+            printf 'NAOS: warning: userdata logon key is readable from userspace\n' >&2
+        else
+            printf 'NAOS: userdata logon key is not readable from userspace\n'
+        fi
+        dmsetup --noudevsync create naos-userdata --table \
+            "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:logon:$naos_crypto_desc 0 $naos_crypto_raw 0" ||
+            fatal "cannot create encrypted userdata mapping"
+        keyctl revoke "$naos_crypto_logon_key" 2>/dev/null || true
+        keyctl unlink "$naos_crypto_logon_key" @u 2>/dev/null || true
+        unset naos_crypto_key naos_crypto_logon_key
+        printf 'NAOS: userdata crypt table: %s\n' "$(dmsetup table naos-userdata)"
+    else
+        dmsetup --noudevsync create naos-userdata --table \
+            "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:$naos_crypto_key_type:$naos_crypto_desc 0 $naos_crypto_raw 0" ||
+            fatal "cannot create encrypted userdata mapping"
+    fi
     dmsetup --noudevsync mknodes naos-userdata || fatal "cannot create userdata mapper device node"
     # mknodes may create a block-special node rather than a symlink. Resolve
     # its device number through sysfs so recovery always receives /dev/dm-N.
