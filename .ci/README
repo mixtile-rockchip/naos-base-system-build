@@ -1,18 +1,18 @@
 GitLab CI builds
 
-The first stage has four job types per supported machine, each with its own
-artifact archive:
+Each enabled profile builds two artifacts, the factory image and the
+image-generator inputs:
   build-development-image[-MACHINE]    Development factory image, NAOS_PACKAGE=0.
   build-development-inputs[-MACHINE]   Development image-generator inputs, NAOS_PACKAGE=1.
   build-production-image[-MACHINE]     Production factory image, NAOS_PACKAGE=0.
   build-production-inputs[-MACHINE]    Production image-generator inputs, NAOS_PACKAGE=1.
 
 Supported machines:
-  mixtile-core3588e-v2   RK3588, APKBUILD directory rk3588.
-  mixtile-edge2          RK3568, APKBUILD directory rk3568.
+  mixtile-core3588e-v2   RK3588, development and production.
+  mixtile-edge2          RK3568, development and production.
 
-The core3588e jobs keep the original job names; the Edge2 jobs use the -edge2
-suffix. They use the yocto runner and yocto-runner:ubuntu-24.04-kas as a
+The Edge 2 jobs are defined in .ci/edge2.yml and use the -edge2 suffix.
+Both boards use the yocto runner and yocto-runner:ubuntu-24.04-kas as a
 non-root user. Jobs in this project are serialized per MACHINE to reuse its
 Yocto downloads and sstate cache. Only a numeric MACHINE-X.Y.Z release tag
 creates a pipeline, and each machine's jobs run only for tags of that machine:
@@ -56,7 +56,7 @@ The APKBUILD content is the same; the directory records the SoC family.
 It packages the complete verified export without changing its inner files or
 archives. The package names distinguish the profiles:
   Development: MACHINE-alpine-dev, for example mixtile-edge2-alpine-dev.
-  Production:  MACHINE-alpine-prod, for example mixtile-edge2-alpine-prod.
+  Production:  MACHINE-alpine-prod, for example mixtile-core3588e-v2-alpine-prod.
 Both packages are published to the same repository directory and index:
   https://packages.naos.ai/repository/x86_64/
 The installed export is at /usr/share/naos/image-inputs/PROFILE/MACHINE.

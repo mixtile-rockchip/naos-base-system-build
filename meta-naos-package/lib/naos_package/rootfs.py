@@ -75,8 +75,11 @@ def produce(d, output):
         'secure_boot':d.getVar('NAOS_SECURE_BOOT') == '1',
         'system_encryption':d.getVar('NAOS_SYSTEM_ENCRYPTION') == '1',
         'data_encryption':d.getVar('NAOS_DATA_ENCRYPTION') == '1'}
-    overlays = [Path(d.getVar('NAOS_PACKAGE_OTA_OVERLAY'))] + [deploy / name for name in (
-        'naos-rauc', 'naos-hawkbit-updater', 'naos-container', 'naos-core', 'naos-apk-repository')]
+    overlays = [Path(path) for path in (d.getVar('NAOS_PACKAGE_OTA_OVERLAY') or '').split()]
+    if not overlays:
+        raise ValueError('Missing OTA configuration overlay for the package rootfs')
+    overlays.extend(deploy / name for name in (
+        'naos-rauc', 'naos-hawkbit-updater', 'naos-container', 'naos-core', 'naos-apk-repository'))
     if profile == 'development':
         overlays.append(deploy / 'naos-kernel-devsrc')
     if version['data_encryption']:

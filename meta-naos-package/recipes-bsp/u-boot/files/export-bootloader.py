@@ -137,8 +137,9 @@ def elf_segments(path):
 
 def export(args):
     source, rkbin, output = args.source, args.rkbin, args.output
-    if args.machine != "mixtile-core3588e-v2" or args.profile not in ("production", "development"):
-        raise ValueError("Unsupported bootloader export board or profile")
+    soc = args.soc
+    if args.profile not in ("development", "production"):
+        raise ValueError("Unsupported bootloader export profile")
     for revision in (args.uboot_revision, args.rkbin_revision):
         if not re.fullmatch(r"[a-f0-9]{40}", revision):
             raise ValueError("Export requires fixed Git source revisions")
@@ -146,20 +147,24 @@ def export(args):
     if re.search(r'"(?:/home/|/Users/|/tmp/|/root/)', config_path.read_text()):
         raise ValueError("Build configuration contains a host-specific absolute path")
     values = configuration(config_path)
-    if values.get("CONFIG_SYS_SOC") != "rk3588" or values.get("CONFIG_SPL_SEPARATE_BSS") != "y":
-        raise ValueError("This export contract requires RK3588 with separate SPL BSS (no SPL pad)")
+    device_tree = PurePosixPath(values.get("CONFIG_DEFAULT_DEVICE_TREE", "")).name
+    if (not device_tree or values.get("CONFIG_SYS_SOC") != soc
+            or args.machine not in (device_tree, device_tree.removeprefix(soc + "-"))):
+        raise ValueError("The compiled U-Boot SoC or board differs from the requested export")
+    if values.get("CONFIG_SPL_SEPARATE_BSS") != "y":
+        raise ValueError("This export requires separate SPL BSS (no SPL pad)")
     if values.get("CONFIG_TPL") == "y":
         raise ValueError("TPL needs an extended export contract")
-    if values.get("CONFIG_IMAGE_GZIP") != "y":
-        raise ValueError("This export contract requires the selected gzip FIT format")
-    loader_name = relative(values.get("CONFIG_LOADER_INI") or "RK3588MINIALL.ini")
-    trust_name = relative(values.get("CONFIG_TRUST_INI") or "RK3588TRUST.ini")
+    compression = "gzip" if values.get("CONFIG_IMAGE_GZIP") == "y" else "none"
+    chip = soc.upper()
+    loader_name = relative(values.get("CONFIG_LOADER_INI") or chip + "MINIALL.ini")
+    trust_name = relative(values.get("CONFIG_TRUST_INI") or chip + "TRUST.ini")
     if "/" in loader_name or "/" in trust_name:
         raise ValueError("INI names must be relative to their selected rkbin directory")
     loader_path, trust_path = "RKBOOT/" + loader_name, "RKTRUST/" + trust_name
     loader_file, trust_file = inside(rkbin, loader_path), inside(rkbin, trust_path)
     loader, trust = read_ini(loader_file), read_ini(trust_file)
-    if (loader.get("CHIP_NAME", "NAME") != "RK3588"
+    if (loader.get("CHIP_NAME", "NAME") != chip
             or loader.getint("CODE471_OPTION", "NUM") != 1
             or loader.getint("CODE472_OPTION", "NUM") != 1
             or loader.getint("LOADER_OPTION", "NUM") != 2
@@ -219,8 +224,7 @@ def export(args):
     references = re.findall(r'/incbin/\(\s*"([^"\n]+)"\s*\)', template)
     if not references:
         raise ValueError("SDK did not generate the unsigned U-Boot ITS")
-    for name in references:
-        relative(name)
+    reference_names = [relative(name) for name in references]
     if "hashed-nodes" in template or "burn-key-hash" in template:
         raise ValueError("Generated ITS contains completed signing metadata")
     put(None, "templates/u-boot.its.in", "uboot_fit_template", content=template)
@@ -249,22 +253,34 @@ def export(args):
         if digest(inside(source, compiled)) != digest(inside(rkbin, selected)):
             raise ValueError("Generated FIT firmware differs from the selected rkbin input")
     segments = elf_segments(inside(rkbin, firmware[2][1]))
-    reference_names = [str(PurePosixPath(name)) for name in references]
-    allowed = {"u-boot-nodtb.bin.gz", "u-boot-nodtb.bin.digest", "u-boot.dtb", "tee.bin.gz", "tee.bin.digest"}
+    allowed = {"u-boot.dtb"}
+    for payload in ("u-boot-nodtb.bin", "tee.bin"):
+        if compression == "gzip":
+            allowed.update((payload + ".gz", payload + ".digest"))
+        else:
+            allowed.add(payload)
     if len(reference_names) != len(set(reference_names)) or not allowed.issubset(reference_names):
         raise ValueError("Unsupported U-Boot/BL32 data or digest references in generated ITS")
-    gzip_segments = [segment["prepared_path"] + ".gz" for segment in segments
-                     if segment["prepared_path"] + ".gz" in reference_names]
     for segment in segments:
-        segment["compression"] = "gzip" if segment["prepared_path"] + ".gz" in gzip_segments else "none"
-        expected = segment["prepared_path"] + (".gz" if segment["compression"] == "gzip" else "")
-        if expected not in reference_names:
-            raise ValueError("Generated ITS omits a selected BL31 load segment")
-        allowed.add(expected)
-        if segment["compression"] == "gzip":
-            allowed.add(segment["prepared_path"].removesuffix(".bin") + ".bin.digest")
+        payload = segment["prepared_path"]
+        if compression == "gzip" and payload + ".gz" in reference_names:
+            segment["compression"] = "gzip"
+            allowed.update((payload + ".gz", payload + ".digest"))
+        else:
+            segment["compression"] = "none"
+            allowed.add(payload)
     if set(reference_names) != allowed:
         raise ValueError("Generated ITS contains additional or missing firmware inputs")
+    fit_tools = "Rockchip-compatible mkimage"
+    loader_tools = f"Rockchip {soc} boot_merger"
+    if soc == "rk3588" or (capabilities["fit_signature"] and capabilities["spl_fit_signature"]):
+        fit_tools += "/fit_check_sign with RSA2048 PSS maximum salt"
+        if soc == "rk3588" or capabilities["spl_fit_hardware_crypto"]:
+            fit_tools += " and hardware-RSA DTB parameters"
+        loader_tools += " and rk_sign_tool"
+    data_tools = "FDT editing, ELF64 PT_LOAD extraction"
+    if compression == "gzip":
+        data_tools += ", deterministic gzip"
     metadata = {
         "schema_version": 1, "stage": "compiled-before-key-injection", "profile": args.profile, "machine": args.machine,
         "artifacts": sorted(records, key=lambda item: item["path"]),
@@ -281,17 +297,16 @@ def export(args):
                     "idblock_copies": 2, "idblock_copy_stride": 512 * 1024,
                     "loader_spl_placeholder": "@SPL_BINARY@", "loader_spl_base": "rkbin",
                     "its_working_directory": ".", "bl31_segments": segments,
-                    "uboot_compression": "gzip", "bl32_compression": "gzip",
-                    "compressed_payload_digest": "sha256-of-uncompressed-payload"},
+                    "uboot_compression": compression, "bl32_compression": compression,
+                    "compressed_payload_digest": "sha256-of-uncompressed-payload" if compression == "gzip" else None},
         "signature": {"enabled": capabilities["fit_signature"] and capabilities["spl_fit_signature"],
                       "algorithm": "sha256,rsa2048", "padding": "pss", "pss_salt_length": "maximum",
                       "key_name_hint": "dev", "required": "conf", "keys_injected": False},
         "otp": {"burn_key_hash_default": False, "flag_injected": False,
-                "programming_stage": "SPL after signed loader boots; never on the host",
+                "programming_stage": "SPL after signed loader boots; never on the host" if soc == "rk3588" else None,
                 "existing_key_constraint": "An already provisioned device requires its existing trusted signing key"},
-        "host_requirements": ["Rockchip-compatible mkimage/fit_check_sign with RSA2048 PSS maximum salt and hardware-RSA DTB parameters",
-                              "Rockchip rk3588 boot_merger and rk_sign_tool compatible with the selected rkbin revision",
-                              "FDT editing, ELF64 PT_LOAD extraction, deterministic gzip and SHA256"],
+        "host_requirements": [fit_tools, loader_tools + " compatible with the selected rkbin revision",
+                              data_tools + " and SHA256"],
     }
     expected = {item["path"] for item in records} | {"bootloader.json"}
     actual = {str(path.relative_to(output)) for path in output.rglob("*") if path.is_file()}
@@ -309,6 +324,7 @@ def main():
     parser.add_argument("--rkbin", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--machine")
+    parser.add_argument("--soc", choices=("rk3568", "rk3588"), default="rk3588")
     parser.add_argument("--profile")
     parser.add_argument("--uboot-revision")
     parser.add_argument("--rkbin-revision")

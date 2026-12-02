@@ -1,0 +1,53 @@
+build-development-image-edge2:
+  extends:
+    - .yocto-image
+    - .edge2
+  variables:
+    NAOS_PROFILE: development
+  needs:
+    - job: build-development-inputs-edge2
+      artifacts: false
+
+build-development-inputs-edge2:
+  extends:
+    - .yocto-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: development
+
+build-production-image-edge2:
+  extends:
+    - .yocto-image
+    - .edge2
+  variables:
+    NAOS_PROFILE: production
+  needs:
+    - job: build-production-inputs-edge2
+      artifacts: false
+
+build-production-inputs-edge2:
+  extends:
+    - .yocto-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: production
+
+package-development-edge2:
+  extends:
+    - .package-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: development
+  needs:
+    - job: build-development-inputs-edge2
+      artifacts: true
+
+package-production-edge2:
+  extends:
+    - .package-inputs
+    - .edge2
+  variables:
+    NAOS_PROFILE: production
+  needs:
+    - job: build-production-inputs-edge2
+      artifacts: true

@@ -20,7 +20,7 @@ B = "${WORKDIR}/build"
 NAOS_PACKAGE_ROOTFS_OUTPUT = "${WORKDIR}/naos-package-rootfs"
 NAOS_PACKAGE_ROOTFS_NAME ?= "naos-alpine-rootfs-aarch64"
 NAOS_PACKAGE_MODULES_FILE ?= "modules-${MACHINE}.tgz"
-NAOS_PACKAGE_OTA_OVERLAY ?= "${NAOS_LAYER_DIR}/recipes-naos/ota/files/rootfs"
+NAOS_PACKAGE_OTA_OVERLAY ?= "${NAOS_OTA_OVERLAY}"
 NAOS_PACKAGE_LAYOUT_FILE ?= "${NAOS_PROJECT_ROOT}/meta-naos-rockchip/recipes-core/images/files/${MACHINE}.json"
 NAOS_PACKAGE_INITRAMFS_RECIPE = "${@'naos-initramfs-encrypted' if d.getVar('NAOS_DATA_ENCRYPTION') == '1' else 'naos-initramfs'}"
 NAOS_PACKAGE_INITRAMFS_FILE ?= "${NAOS_PACKAGE_INITRAMFS_RECIPE}-${MACHINE}.cpio.gz"
@@ -54,8 +54,7 @@ addtask deploy after do_package_inputs before do_build
 
 python __anonymous() {
     import os
-    overlay = d.getVar('NAOS_PACKAGE_OTA_OVERLAY')
-    if overlay:
+    for overlay in (d.getVar('NAOS_PACKAGE_OTA_OVERLAY') or '').split():
         for directory, directories, files in os.walk(overlay):
             for filename in sorted(files):
                 d.appendVarFlag('do_package_inputs', 'file-checksums',

@@ -3,16 +3,4 @@ header:
   includes:
     - kas/production.yml
 
-# Edge2 production key instances. The private key material lives in
-# key/prod/edge2/ on the build host (never synced or committed); this file
-# contains paths only. The FIT key slot keeps the vendor "dev" name because
-# the Rockchip fit-core.sh hardcodes keys/dev.*.
-local_conf_header:
-  naos-edge2-production-keys: |
-    NAOS_SECURE_BOOT_KEY_DIR = "${NAOS_PROJECT_ROOT}/key/prod/edge2/secure-boot"
-    NAOS_OTA_KEY_DIR = "${NAOS_PROJECT_ROOT}/key/prod/edge2/ota"
-    NAOS_OTA_KEYRING = "${NAOS_PROJECT_ROOT}/key/prod/edge2/ota/keyring.pem"
-    RAUC_CERT_FILE = "${NAOS_PROJECT_ROOT}/key/prod/edge2/ota/signing.cert.pem"
-    RAUC_KEYRING_FILE = "${NAOS_PROJECT_ROOT}/key/prod/edge2/ota/keyring.pem"
-    NAOS_SYSTEM_KEY_DIR = "${NAOS_PROJECT_ROOT}/key/prod/edge2/system-encryption"
-    NAOS_SSH_CA_KEY = "${NAOS_PROJECT_ROOT}/key/prod/edge2/ssh-ca/ssh_ca_key.pub"
+machine: mixtile-edge2

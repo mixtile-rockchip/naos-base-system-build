@@ -1,10 +1,14 @@
+include:
+  - local: /.ci/edge2.yml
+
 stages:
   - build
   - package
 
 workflow:
   rules:
-    - if: &release_tag '$CI_COMMIT_TAG =~ /^[a-z0-9][a-z0-9._+-]*-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
+    - if: &core3588e_tag '$CI_COMMIT_TAG =~ /^mixtile-core3588e-v2-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
+    - if: &edge2_tag '$CI_COMMIT_TAG =~ /^mixtile-edge2-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
     - when: never
 
 variables:
@@ -17,10 +21,6 @@ variables:
   tags:
     - yocto
   resource_group: yocto-${CI_PROJECT_ID}-${MACHINE}
-  rules:
-    - if: *release_tag
-      when: on_success
-    - when: never
   allow_failure: false
   script:
     - sh .ci/build.sh
@@ -59,7 +59,7 @@ variables:
   variables:
     MACHINE: "mixtile-core3588e-v2"
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^mixtile-core3588e-v2-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
+    - if: *core3588e_tag
       when: on_success
     - when: never
 
@@ -67,7 +67,7 @@ variables:
   variables:
     MACHINE: "mixtile-edge2"
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^mixtile-edge2-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/'
+    - if: *edge2_tag
       when: on_success
     - when: never
 
@@ -102,40 +102,6 @@ build-production-inputs:
   extends:
     - .yocto-inputs
     - .core3588e
-  variables:
-    NAOS_PROFILE: production
-
-build-development-image-edge2:
-  extends:
-    - .yocto-image
-    - .edge2
-  variables:
-    NAOS_PROFILE: development
-  needs:
-    - job: build-development-inputs-edge2
-      artifacts: false
-
-build-development-inputs-edge2:
-  extends:
-    - .yocto-inputs
-    - .edge2
-  variables:
-    NAOS_PROFILE: development
-
-build-production-image-edge2:
-  extends:
-    - .yocto-image
-    - .edge2
-  variables:
-    NAOS_PROFILE: production
-  needs:
-    - job: build-production-inputs-edge2
-      artifacts: false
-
-build-production-inputs-edge2:
-  extends:
-    - .yocto-inputs
-    - .edge2
   variables:
     NAOS_PROFILE: production
 
@@ -175,24 +141,4 @@ package-production:
     NAOS_PROFILE: production
   needs:
     - job: build-production-inputs
-      artifacts: true
-
-package-development-edge2:
-  extends:
-    - .package-inputs
-    - .edge2
-  variables:
-    NAOS_PROFILE: development
-  needs:
-    - job: build-development-inputs-edge2
-      artifacts: true
-
-package-production-edge2:
-  extends:
-    - .package-inputs
-    - .edge2
-  variables:
-    NAOS_PROFILE: production
-  needs:
-    - job: build-production-inputs-edge2
       artifacts: true

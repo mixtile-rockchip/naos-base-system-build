@@ -168,53 +168,6 @@ naos_check_uboot_config() {
     fi
 }
 
-# The vendor Makefile only defines the u-boot.itb rule when U_BOOT_ITS is
-# set. RK3568 EVB does not ship a pre-generated u-boot.its, so provide the
-# minimal FIT description used by the P0 build before each make.sh run.
-naos_uboot_write_its() {
-    text_base=$(sed -n "s/^CONFIG_TEXT_BASE=//p" ${S}/.config)
-    [ -n "${text_base}" ] || bbfatal "U-Boot CONFIG_TEXT_BASE is missing"
-    cat > ${S}/u-boot.its <<EOF
-/dts-v1/;
-
-/ {
-    description = "U-Boot FIT image";
-    #address-cells = <1>;
-
-    images {
-        uboot {
-            description = "U-Boot";
-            data = /incbin/("u-boot-nodtb.bin");
-            type = "standalone";
-            os = "U-Boot";
-            arch = "arm64";
-            compression = "none";
-            load = <${text_base}>;
-            entry = <${text_base}>;
-            hash { algo = "sha256"; };
-        };
-        fdt {
-            description = "U-Boot device tree";
-            data = /incbin/("u-boot.dtb");
-            type = "flat_dt";
-            arch = "arm64";
-            compression = "none";
-            hash { algo = "sha256"; };
-        };
-    };
-
-    configurations {
-        default = "conf";
-        conf {
-            description = "U-Boot";
-            kernel = "uboot";
-            fdt = "fdt";
-        };
-    };
-};
-EOF
-}
-
 do_compile() {
     unset CFLAGS CPPFLAGS LDFLAGS
     export CC="${NAOS_UBOOT_CC}"
@@ -245,12 +198,9 @@ do_compile() {
         naos_check_uboot_config
         return
     fi
-    export U_BOOT_ITS=u-boot.its
-    naos_uboot_write_its
     bash ./make.sh CROSS_COMPILE=${TARGET_PREFIX} ${NAOS_UBOOT_SIGN_ARGS} --spl-new
     naos_check_uboot_watchdog_dtb
     # A raw SD/eMMC ID block is distinct from the USB Rockchip loader package.
-    naos_uboot_write_its
     bash ./make.sh CROSS_COMPILE=${TARGET_PREFIX} --idblock --spl
     naos_uboot_sign_raw_loader
     ./tools/mkenvimage -r -s 0x8000 -o naos-uboot-env.bin ${NAOS_UBOOT_ENV_FILE}

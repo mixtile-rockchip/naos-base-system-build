@@ -11,19 +11,20 @@ import uuid
 MIB = 1024 * 1024
 SECTOR = 512
 PARTITION_TYPE = '0fc63daf-8483-4772-8e79-3d69d8477de4'
-BOOTLOADER_FIXED = frozenset((
-    'u-boot-nodtb.bin', 'u-boot.clean.dtb',
-    'spl/u-boot-spl-nodtb.bin', 'spl/u-boot-spl.clean.dtb',
-    'rkbin/RKBOOT/RK3588MINIALL_V5.ini.in',
-    'rkbin/RKTRUST/RK3588TRUST.ini', 'templates/u-boot.its.in',
-    'config/u-boot.config', 'bootloader.json',
-))
-FIRMWARE_PATTERNS = (
-    r'rkbin/bin/rk35/rk3588_ddr_[A-Za-z0-9_.-]+\.bin',
-    r'rkbin/bin/rk35/rk3588_usbplug_v[A-Za-z0-9_.-]+\.bin',
-    r'rkbin/bin/rk35/rk3588_bl31_v[A-Za-z0-9_.-]+\.elf',
-    r'rkbin/bin/rk35/rk3588_bl32_v[A-Za-z0-9_.-]+\.bin',
-)
+BOOTLOADER_PATHS = {
+    'uboot_nodtb': r'u-boot-nodtb\.bin',
+    'uboot_control_dtb': r'u-boot\.clean\.dtb',
+    'spl_nodtb': r'spl/u-boot-spl-nodtb\.bin',
+    'spl_control_dtb': r'spl/u-boot-spl\.clean\.dtb',
+    'uboot_fit_template': r'templates/u-boot\.its\.in',
+    'build_config': r'config/u-boot\.config',
+    'loader_config': r'rkbin/RKBOOT/{chip}MINIALL(?:_[A-Za-z0-9_-]+)?\.ini\.in',
+    'trust_config': r'rkbin/RKTRUST/{chip}TRUST\.ini',
+    'ddr': r'rkbin/bin/rk35/{soc}_ddr_[A-Za-z0-9_.-]+\.bin',
+    'usbplug': r'rkbin/bin/rk35/{usb_chip}_usbplug_v[A-Za-z0-9_.-]+\.bin',
+    'bl31': r'rkbin/bin/rk35/{soc}_bl31_v[A-Za-z0-9_.-]+\.elf',
+    'bl32': r'rkbin/bin/rk35/{soc}_bl32_v[A-Za-z0-9_.-]+\.bin',
+}
 SBOM_FILES = ('components.json', 'inventory.json', 'kernel.config', 'uboot.config')
 
 
@@ -80,6 +81,35 @@ def _copy(source, root, name, role, records):
     shutil.copyfile(source, target)
     target.chmod(0o644)
     records[name] = _record(target, role)
+
+
+def _collect_bootloader(root, output, machine, profile, soc, records):
+    _require(soc in ('rk3568', 'rk3588'), 'Unsupported bootloader SoC')
+    manifest = root / 'bootloader.json'
+    _require(manifest.is_file() and not manifest.is_symlink(), 'Bootloader manifest must be an ordinary file')
+    bsp = _json(manifest)
+    _require(bsp.get('machine') == machine and bsp.get('profile') == profile
+             and bsp.get('stage') == 'compiled-before-key-injection' and bsp.get('schema_version') == 1,
+             'Early bootloader does not match the selected board, profile or export format')
+    artifacts = bsp['artifacts']
+    _require(len(artifacts) == len(BOOTLOADER_PATHS)
+             and {item['role'] for item in artifacts} == BOOTLOADER_PATHS.keys(),
+             'Incomplete or duplicate early bootloader roles')
+    actual = {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}
+    _require(actual == {'bootloader.json'} | {item['path'] for item in artifacts},
+             'Unexpected or missing bootloader package files')
+    usb_chip = 'rk356x' if soc == 'rk3568' else soc
+    for item in artifacts:
+        name = _relative(item['path'])
+        pattern = BOOTLOADER_PATHS[item['role']].format(chip=soc.upper(), soc=soc, usb_chip=usb_chip)
+        _require(re.fullmatch(pattern, name) and not (root / name).is_symlink(),
+                 'Unexpected bootloader input path for ' + item['role'])
+        target = 'bootloader/' + name
+        _copy(root / name, output, target, 'bootloader_input', records)
+        _require(all(records[target][key] == item[key] for key in ('size', 'sha256')),
+                 'Bootloader input differs from its manifest: ' + name)
+    _copy(manifest, output, 'bootloader/bootloader.json', 'bootloader_input', records)
+    return bsp['capabilities']
 
 
 def effective_layout(original, system_encryption):
@@ -196,24 +226,10 @@ def collect(inputs, deploy, layout_file, output, settings):
     _require(template.get('system_key_fingerprint') ==
              ('usr/lib/naos/system-key.sha256' if settings['system_encryption'] else None),
              'Unexpected initramfs key-fingerprint target')
-    bootloader = inputs / 'bootloader'
-    actual = {p.relative_to(bootloader).as_posix() for p in bootloader.rglob('*') if p.is_file()}
-    if soc == 'rk3568':
-        required = {'uboot.img', 'idblock.bin', 'MiniLoaderAll.bin', 'bootloader.json'}
-        _require(required <= actual and actual == required, 'Unexpected or incomplete bootloader package files')
-    else:
-        _require(BOOTLOADER_FIXED <= actual, 'Incomplete early bootloader inputs')
-        firmware = actual - BOOTLOADER_FIXED
-        _require(len(firmware) == len(FIRMWARE_PATTERNS)
-                 and all(sum(bool(re.fullmatch(pattern, p)) for p in firmware) == 1
-                         for pattern in FIRMWARE_PATTERNS), 'Unexpected bootloader package files')
-    for name in sorted(actual):
-        source = bootloader / name
-        _require(not source.is_symlink(), 'Bootloader package inputs must be ordinary files')
-        _copy(source, output, 'bootloader/' + name, 'bootloader_input', records)
-    bsp = _json(bootloader / 'bootloader.json')
-    _require(bsp.get('machine') == machine and bsp.get('profile') == profile,
-             'Early bootloader belongs to another machine or profile')
+    capabilities = _collect_bootloader(inputs / 'bootloader', output, machine, profile, soc, records)
+    if settings['secure_boot']:
+        _require(capabilities['fit_signature'] and capabilities['spl_fit_signature'],
+                 'Secure boot requires signature verification in both U-Boot and SPL')
     if settings['sbom']:
         for name in SBOM_FILES:
             _copy(inputs / 'sbom' / name, output, 'sbom/' + name, 'sbom_input', records)
