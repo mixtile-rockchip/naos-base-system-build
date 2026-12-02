@@ -430,11 +430,19 @@ def archive_rootfs(root, destination, epoch, ownership):
                 info = archive.gettarinfo(str(path), arcname=name)
                 actual = path.lstat()
                 fake = ownership.get((actual.st_dev, actual.st_ino), {})
+                recorded_mode = fake.get("mode", actual.st_mode)
                 info.uid, info.gid = fake.get("uid", 0), fake.get("gid", 0)
                 # Linux symlink permission bits are always 0777. A reused
                 # inode in fakeroot can carry an irrelevant former file mode;
                 # retain the actual symlink mode instead of serializing it.
-                info.mode = stat.S_IMODE(actual.st_mode if info.issym() else fake.get("mode", actual.st_mode))
+                info.mode = stat.S_IMODE(actual.st_mode if info.issym() else recorded_mode)
+                # On regular files fakeroot can add owner read/write access on
+                # disk, but chmod sets the real execute bits. A stale inode
+                # record must neither remove those bits nor grant new ones.
+                if stat.S_ISREG(actual.st_mode) and stat.S_ISREG(recorded_mode):
+                    if info.mode & 0o6000 and actual.st_mode & ~info.mode & 0o111:
+                        raise RuntimeError("Conflicting execute permissions on set-ID file: " + name)
+                    info.mode = (info.mode & ~0o111) | (actual.st_mode & 0o111)
                 info.uname = info.gname = ""
                 info.mtime = epoch
                 # Mounted build devices are empty placeholders after unmount.
@@ -443,8 +451,8 @@ def archive_rootfs(root, destination, epoch, ownership):
                 if device:
                     info.type, info.size, info.mode = tarfile.CHRTYPE, 0, 0o666
                     info.devmajor, info.devminor = device
-                elif not info.issym() and (stat.S_ISCHR(fake.get("mode", 0)) or stat.S_ISBLK(fake.get("mode", 0))):
-                    info.type = tarfile.CHRTYPE if stat.S_ISCHR(fake["mode"]) else tarfile.BLKTYPE
+                elif fake and not info.issym() and (stat.S_ISCHR(recorded_mode) or stat.S_ISBLK(recorded_mode)):
+                    info.type = tarfile.CHRTYPE if stat.S_ISCHR(recorded_mode) else tarfile.BLKTYPE
                     info.size = 0
                     info.devmajor, info.devminor = os.major(fake["rdev"]), os.minor(fake["rdev"])
                 if info.isfile():
