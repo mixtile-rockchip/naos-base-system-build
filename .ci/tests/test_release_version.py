@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -54,46 +55,57 @@ class ReleaseVersionTests(unittest.TestCase):
 
 @unittest.skipIf(yaml is None, "PyYAML is needed for the CI configuration check")
 class PipelineTests(unittest.TestCase):
-    def test_four_independent_yocto_products_have_separate_artifacts(self):
-        config = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
-        self.assertEqual(config["stages"], ["build", "package"])
-        self.assertNotIn("NAOS_PROFILE", config["variables"])
-        self.assertNotIn("NAOS_PACKAGE", config["variables"])
-        build = config[".yocto-build"]
-        self.assertEqual(build["resource_group"], "yocto-${CI_PROJECT_ID}")
-        self.assertEqual(build["rules"][0]["when"], "on_success")
-        self.assertIn("$CI_COMMIT_TAG", build["rules"][0]["if"])
-        self.assertEqual(build["rules"][-1], {"when": "manual"})
-        self.assertFalse(build["allow_failure"])
-        for profile in ("development", "production"):
-            for kind, mode in (("image", "0"), ("inputs", "1")):
-                with self.subTest(profile=profile, kind=kind):
-                    job = config["build-" + profile + "-" + kind]
-                    self.assertEqual(job["variables"]["NAOS_PROFILE"], profile)
-                    self.assertEqual(job["extends"], ".yocto-" + kind)
-                    template = config[job["extends"]]
-                    self.assertEqual(template["variables"]["NAOS_PACKAGE"], mode)
-                    self.assertIn("-" + kind + "-", template["artifacts"]["name"])
-                    if kind == "image":
-                        self.assertFalse(any(path.startswith("package/") for path in template["artifacts"]["paths"]))
-                    else:
-                        self.assertEqual(template["artifacts"]["paths"], ["package/${NAOS_PROFILE}/${MACHINE}/"])
+    def setUp(self):
+        self.config = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
+        self.assertEqual(self.config["include"], [{"local": "/.ci/edge2.yml"}])
+        edge2 = yaml.safe_load((ROOT / ".ci/edge2.yml").read_text())
+        self.assertFalse(self.config.keys() & edge2.keys())
+        self.config.update(edge2)
 
-    def test_each_apk_job_downloads_only_its_matching_input_archive(self):
-        config = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
-        package = config[".package-inputs"]
-        self.assertEqual(package["tags"], ["apk-builder-runner"])
-        self.assertEqual(package["resource_group"], "apk-repository-${NAOS_PROFILE}")
-        self.assertIn("$CI_COMMIT_TAG", package["rules"][0]["if"])
-        self.assertEqual(package["rules"][-1], {"when": "never"})
-        self.assertEqual(package["artifacts"]["paths"],
-                         ["apk-output/${NAOS_PROFILE}/*.apk", "apk-output/${NAOS_PROFILE}/package.json"])
-        for profile in ("development", "production"):
-            with self.subTest(profile=profile):
-                job = config["package-" + profile]
-                self.assertEqual(job["extends"], ".package-inputs")
-                self.assertEqual(job["variables"]["NAOS_PROFILE"], profile)
-                self.assertEqual(job["needs"], [{"job": "build-" + profile + "-inputs", "artifacts": True}])
+    def test_only_supported_machine_tags_create_pipelines(self):
+        workflow = self.config["workflow"]["rules"]
+        board_rules = [self.config[name]["rules"] for name in (".core3588e", ".edge2")]
+        self.assertEqual(workflow[-1], {"when": "never"})
+        self.assertEqual([rule["if"] for rule in workflow[:-1]], [rules[0]["if"] for rules in board_rules])
+        for board, rules in zip(("mixtile-core3588e-v2", "mixtile-edge2"), board_rules):
+            with self.subTest(board=board):
+                self.assertEqual(rules[-1], {"when": "never"})
+                self.assertEqual(rules[0]["when"], "on_success")
+                prefix = "$CI_COMMIT_TAG =~ /"
+                expression = rules[0]["if"]
+                self.assertTrue(expression.startswith(prefix) and expression.endswith("/"))
+                pattern = re.compile(expression[len(prefix):-1])
+                for candidate in ("mixtile-core3588e-v2", "mixtile-edge2", "other-board"):
+                    self.assertEqual(bool(pattern.fullmatch(candidate + "-10.2.30")), candidate == board)
+                for invalid in ("", "main", board + "-01.2.3", board + "-1.0.0-rc1"):
+                    self.assertIsNone(pattern.fullmatch(invalid))
+
+    def test_tag_builds_only_supported_profiles_and_their_matching_apks(self):
+        jobs = set()
+        for machine, selector, suffix, profiles in (
+                ("mixtile-core3588e-v2", ".core3588e", "", ("development", "production")),
+                ("mixtile-edge2", ".edge2", "-edge2", ("development", "production"))):
+            self.assertEqual(self.config[selector]["variables"]["MACHINE"], machine)
+            for profile in profiles:
+                inputs = f"build-{profile}-inputs{suffix}"
+                image = f"build-{profile}-image{suffix}"
+                apk = f"package-{profile}{suffix}"
+                for name, base in ((inputs, ".yocto-inputs"), (image, ".yocto-image"), (apk, ".package-inputs")):
+                    with self.subTest(name=name):
+                        job = self.config[name]
+                        self.assertEqual(job["extends"], [base, selector])
+                        self.assertEqual(job["variables"]["NAOS_PROFILE"], profile)
+                        self.assertNotIn("rules", job)
+                    jobs.add(name)
+                self.assertEqual(self.config[image]["needs"], [{"job": inputs, "artifacts": False}])
+                self.assertEqual(self.config[apk]["needs"], [{"job": inputs, "artifacts": True}])
+        self.assertEqual({name for name in self.config if name.startswith(("build-", "package-"))}, jobs)
+        self.assertEqual(self.config[".yocto-image"]["variables"]["NAOS_PACKAGE"], "0")
+        self.assertEqual(self.config[".yocto-inputs"]["variables"]["NAOS_PACKAGE"], "1")
+        self.assertEqual(self.config[".yocto-inputs"]["artifacts"]["paths"], ["package/${NAOS_PROFILE}/${MACHINE}/"])
+        self.assertIn("build/tmp/deploy/images/${MACHINE}/naos-${MACHINE}.img.xz",
+                      self.config[".yocto-image"]["artifacts"]["paths"])
+        self.assertEqual(self.config[".package-inputs"]["script"], ["sh .ci/package-apk.sh"])
 
 
 if __name__ == "__main__":

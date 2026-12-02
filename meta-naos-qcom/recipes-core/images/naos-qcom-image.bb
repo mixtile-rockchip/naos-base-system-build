@@ -124,8 +124,6 @@ do_rootfs:append() {
         shutil.copytree(overlay, root, symlinks=True, dirs_exist_ok=True)
 
     (root / "etc/fw_env.config").unlink()
-    core_config = root / "etc/naos-core/device.ini"
-    core_config.write_text(core_config.read_text().replace("\nsoc=rk3588\n", "\nsoc=qcs9075\n"))
     for service in ("rauc", "naos-boot-confirm"):
         (root / "etc/runlevels/default" / service).symlink_to("/etc/init.d/" + service)
 

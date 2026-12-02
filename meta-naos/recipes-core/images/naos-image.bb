@@ -47,7 +47,10 @@ python do_assemble() {
         "--kernel", d.getVar("NAOS_KERNEL_FILE"), "--dtb", d.getVar("NAOS_DTB_FILE"),
         "--initramfs", d.getVar("NAOS_INITRAMFS_FILE"),
         "--modules", d.getVar("NAOS_MODULES_FILE"),
-        "--overlay", d.getVar("NAOS_OTA_OVERLAY"),
+    ]
+    for overlay in (d.getVar("NAOS_OTA_OVERLAY") or "").split():
+        args += ["--overlay", overlay]
+    args += [
         "--overlay", d.getVar("NAOS_RAUC_RUNTIME"),
         "--overlay", d.expand("${DEPLOY_DIR_IMAGE}/naos-hawkbit-updater"),
         "--overlay", d.expand("${DEPLOY_DIR_IMAGE}/naos-container"),
@@ -88,8 +91,7 @@ python __anonymous() {
         path = d.getVar(variable)
         if path:
             inputs.append(path + ":True")
-    overlay = d.getVar("NAOS_OTA_OVERLAY")
-    if overlay:
+    for overlay in (d.getVar("NAOS_OTA_OVERLAY") or "").split():
         for directory, directories, files in os.walk(overlay):
             for filename in sorted(files):
                 inputs.append(os.path.join(directory, filename) + ":True")

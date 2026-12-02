@@ -6,7 +6,7 @@ SRC_URI = "git://github.com/OP-TEE/optee_client.git;protocol=https;branch=master
 SRCREV = "7c9c423d00e96bf51debd5fe10fd70dce83be5cc"
 S = "${UNPACKDIR}/optee-client"
 
-COMPATIBLE_MACHINE = "${@'^mixtile-core3588e-v2$' if d.getVar('NAOS_SYSTEM_ENCRYPTION') == '1' else '^$'}"
+COMPATIBLE_MACHINE = "${@'^mixtile-core3588e-v2$|^mixtile-edge2$' if d.getVar('NAOS_SYSTEM_ENCRYPTION') == '1' or d.getVar('NAOS_TEE_KEYBOX_TEST') == '1' or (d.getVar('NAOS_DATA_ENCRYPTION') == '1' and d.getVar('NAOS_DATA_ENCRYPTION_PROVIDER') == 'rk3568-huk-keybox') else '^$'}"
 
 inherit cmake
 

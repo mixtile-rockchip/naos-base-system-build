@@ -1,4 +1,4 @@
-SUMMARY = "Rockchip v5 U-Boot with RAUC slot selection for NAOS"
+SUMMARY = "Rockchip v5 U-Boot with RAUC slot selection for Mixtile RK3588/RK3568 boards"
 LICENSE = "GPL-2.0-or-later & Rockchip-rkbin"
 LIC_FILES_CHKSUM = "file://Licenses/README;md5=2ca5f2c35c8cc335f0a19756634782f1 \
                     file://../rkbin/LICENSE;md5=e1d83c54b4e0b5e550769dd04f092f6c"
@@ -14,21 +14,30 @@ DEPENDS = "bc-native bison-native flex-native dtc-native openssl-native \
            python3-pyelftools-native python3-setuptools-native swig-native xxd-native"
 SRC_URI = "${NAOS_RK_UBOOT_URI};name=uboot;destsuffix=u-boot \
            ${NAOS_RK_RKBIN_URI};name=rkbin;destsuffix=rkbin \
-           file://mixtile-core3588e-v2_defconfig \
+           file://${NAOS_UBOOT_DEFCONFIG} \
            file://${NAOS_UBOOT_CONFIG_FRAGMENT} \
            file://${NAOS_UBOOT_CONSOLE_FRAGMENT} \
-           file://mixtile-core3588e-v2.dts \
-           file://naos-default.env \
+           file://${NAOS_UBOOT_DTS} \
+           file://${NAOS_UBOOT_ENV_FILE} \
            file://naos_bootdev.c \
            file://0001-respect-build-parallelism-and-optional-git-identity.patch \
-           file://0002-pass-compilers-to-vendor-make.patch"
+           file://0002-pass-compilers-to-vendor-make.patch \
+           ${NAOS_UBOOT_EXTRA_PATCHES}"
 SRCREV_uboot = "4e089dbcabe0520fcc5c2944803d7a454a77ac25"
 SRCREV_rkbin = "3e288fe814e059dd06833495f845cab04ac20a5c"
 SRCREV_FORMAT = "uboot_rkbin"
 S = "${UNPACKDIR}/u-boot"
 B = "${S}"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
-COMPATIBLE_MACHINE = "^mixtile-core3588e-v2$"
+COMPATIBLE_MACHINE = "^(mixtile-core3588e-v2|mixtile-edge2)$"
+# Board inputs come from the machine configuration. The defaults preserve
+# the existing RK3588 build.
+NAOS_UBOOT_DEFCONFIG ?= "mixtile-core3588e-v2_defconfig"
+NAOS_UBOOT_DTS ?= "mixtile-core3588e-v2.dts"
+NAOS_UBOOT_ENV_FILE ?= "naos-default.env"
+NAOS_UBOOT_WATCHDOG_NODE ?= "/watchdog@feaf0000"
+NAOS_UBOOT_BOOTDEV_SYMBOL ?= "CONFIG_TARGET_EVB_RK3588"
+NAOS_UBOOT_EXTRA_PATCHES ?= ""
 NAOS_UBOOT_JOBS ?= "${@oe.utils.parallel_make(d) or 1}"
 NAOS_UBOOT_CC = "${TARGET_PREFIX}gcc ${TOOLCHAIN_OPTIONS} ${DEBUG_PREFIX_MAP}"
 # Vendor host mkimage uses these layout constants even with target RSA=n.
@@ -55,12 +64,12 @@ python () {
 # Rockchip's packaging scripts require a sibling rkbin directory. Both source
 # trees are fetched into UNPACKDIR, never built in the original local SDK.
 do_configure() {
-    install -m 0644 ${UNPACKDIR}/mixtile-core3588e-v2_defconfig ${S}/configs/
-    install -m 0644 ${UNPACKDIR}/mixtile-core3588e-v2.dts ${S}/dts/upstream/src/arm64/rockchip/
-    install -m 0644 ${UNPACKDIR}/naos-default.env ${S}/naos-default.env
+    install -m 0644 ${UNPACKDIR}/${NAOS_UBOOT_DEFCONFIG} ${S}/configs/
+    install -m 0644 ${UNPACKDIR}/${NAOS_UBOOT_DTS} ${S}/dts/upstream/src/arm64/rockchip/
+    install -m 0644 ${UNPACKDIR}/${NAOS_UBOOT_ENV_FILE} ${S}/${NAOS_UBOOT_ENV_FILE}
     install -m 0644 ${UNPACKDIR}/naos_bootdev.c ${S}/cmd/naos_bootdev.c
     if ! grep -q 'naos_bootdev.o' ${S}/cmd/Makefile; then
-        printf '\nobj-$(CONFIG_TARGET_EVB_RK3588) += naos_bootdev.o\n' >> ${S}/cmd/Makefile
+        printf '\nobj-$(%s) += naos_bootdev.o\n' "${NAOS_UBOOT_BOOTDEV_SYMBOL}" >> ${S}/cmd/Makefile
     fi
     naos_uboot_prepare_security
     oe_runmake -C ${S} CROSS_COMPILE=${TARGET_PREFIX} \
@@ -98,9 +107,9 @@ naos_uboot_deploy_package() {
 naos_check_uboot_watchdog_dtb() {
     # The SDK also filters the main control DTB by boot phase. A linked
     # watchdog driver cannot autostart if its node was removed by fdtgrep.
-    fdtget -ts ${S}/u-boot.dtb /watchdog@feaf0000 compatible | \
+    fdtget -ts ${S}/u-boot.dtb ${NAOS_UBOOT_WATCHDOG_NODE} compatible | \
         grep -qw 'snps,dw-wdt' || bbfatal "The U-Boot control DTB must retain its watchdog node"
-    watchdog_status=$(fdtget -ts ${S}/u-boot.dtb /watchdog@feaf0000 status 2>/dev/null || true)
+    watchdog_status=$(fdtget -ts ${S}/u-boot.dtb ${NAOS_UBOOT_WATCHDOG_NODE} status 2>/dev/null || true)
     case "$watchdog_status" in
         ""|ok|okay) ;;
         *) bbfatal "The U-Boot watchdog node must be enabled" ;;
@@ -185,7 +194,7 @@ do_compile() {
     if [ "${NAOS_PACKAGE}" = 1 ]; then
         naos_uboot_compile_package
         naos_check_uboot_watchdog_dtb
-        ./tools/mkenvimage -r -s 0x8000 -o naos-uboot-env.bin naos-default.env
+        ./tools/mkenvimage -r -s 0x8000 -o naos-uboot-env.bin ${NAOS_UBOOT_ENV_FILE}
         naos_check_uboot_config
         return
     fi
@@ -194,7 +203,7 @@ do_compile() {
     # A raw SD/eMMC ID block is distinct from the USB Rockchip loader package.
     bash ./make.sh CROSS_COMPILE=${TARGET_PREFIX} --idblock --spl
     naos_uboot_sign_raw_loader
-    ./tools/mkenvimage -r -s 0x8000 -o naos-uboot-env.bin naos-default.env
+    ./tools/mkenvimage -r -s 0x8000 -o naos-uboot-env.bin ${NAOS_UBOOT_ENV_FILE}
     test -s uboot.img
     test -s idblock.bin
     naos_check_uboot_config
@@ -232,7 +241,7 @@ do_deploy() {
     install -m 0644 ${S}/idblock-slot.img ${DEPLOYDIR}/idblock-slot.img
     install -m 0644 ${S}/uboot-slot.img ${DEPLOYDIR}/uboot-slot.img
     install -m 0644 ${S}/naos-uboot-env.bin ${DEPLOYDIR}/naos-uboot-env.bin
-    install -m 0644 ${S}/naos-default.env ${DEPLOYDIR}/naos-uboot-default.env
+    install -m 0644 ${S}/${NAOS_UBOOT_ENV_FILE} ${DEPLOYDIR}/naos-uboot-default.env
     install -m 0644 ${S}/.config ${DEPLOYDIR}/naos-uboot.config
     for loader in ${S}/*loader*.bin; do
         [ -f "$loader" ] || continue

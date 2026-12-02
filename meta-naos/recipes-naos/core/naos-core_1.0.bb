@@ -13,7 +13,9 @@ COMPATIBLE_HOST = "aarch64.*-linux.*"
 # The release workflow builds Core for both Alpine platforms.
 NAOS_CORE_URI ?= "https://github.com/mixtile-rockchip/naos-device-manager/releases/download/2026.11.30.1/naos-core-linux-arm64.tar.gz"
 NAOS_CORE_SHA256 ?= "ce8c83bafaed0d7b544cabc8aab91f622f3ae7c4c50c4a818a2660f8e7c4b90e"
-SRC_URI = "${NAOS_CORE_URI};name=core;subdir=prebuilt"
+NAOS_CORE_ARCHIVE_URI = "${NAOS_CORE_URI};name=core;subdir=prebuilt"
+SRC_URI = "${NAOS_CORE_ARCHIVE_URI}"
+NAOS_SOC_FAMILY ??= ""
 S = "${UNPACKDIR}/prebuilt"
 
 python __anonymous() {
@@ -32,7 +34,7 @@ python __anonymous() {
         if uri.startswith(("http://", "https://")):
             # Release assets share a filename across versions. Keep each verified archive in DL_DIR.
             filename = bb.fetch2.URI(uri).path.rsplit("/", 1)[-1]
-            d.appendVar("SRC_URI", ";downloadfilename=" + expected + "-" + filename)
+            d.appendVar("NAOS_CORE_ARCHIVE_URI", ";downloadfilename=" + expected + "-" + filename)
 }
 
 do_configure[noexec] = "1"
@@ -45,7 +47,7 @@ python do_unpack:prepend() {
 
     expected = d.getVarFlag("SRC_URI", "core.sha256sum")
     if expected:
-        uri = d.getVar("SRC_URI").split()[0]
+        uri = d.getVar("NAOS_CORE_ARCHIVE_URI")
         archive = bb.fetch2.Fetch([uri], d).localpath(uri)
         if bb.utils.sha256_file(archive) != expected:
             bb.fatal("NAOS Core archive differs from NAOS_CORE_SHA256")
@@ -115,8 +117,16 @@ do_install() {
     install -Dm0755 "$binary" ${D}${bindir}/naos-core
     install -Dm0755 ${S}/etc/init.d/naos-core \
         ${D}${sysconfdir}/init.d/naos-core
-    install -Dm0600 ${S}/etc/naos-core/device.ini \
-        ${D}${sysconfdir}/naos-core/device.ini
+    config="${D}${sysconfdir}/naos-core/device.ini"
+    install -Dm0600 "${S}/etc/naos-core/device.ini" "$config"
+    if [ -n "${NAOS_SOC_FAMILY}" ]; then
+        soc_line=$(awk '
+            /^[[:blank:]]*\[/ { platform = ($0 ~ /^[[:blank:]]*\[platform\][[:space:]]*$/) }
+            platform && /^[[:blank:]]*soc[[:blank:]]*=/ { line = NR; count++ }
+            END { if (count != 1) exit 1; print line }
+        ' "$config") || bbfatal "Expected one [platform] soc setting in device.ini"
+        sed -i -E "$soc_line s/^([^=]*=[[:blank:]]*)[^[:space:]#;]*/\1${NAOS_SOC_FAMILY}/" "$config"
+    fi
     install -Dm0755 ${S}/etc/init.d/naosd \
         ${D}${sysconfdir}/init.d/naosd
     install -Dm0644 ${S}/etc/naosd/config.yml \

@@ -50,6 +50,7 @@ kas 自动获取构建层。BSP、安全工具使用远端 Git 的固定提交�
 当前支持的核心板及对应构建名称：
 
 - **Mixtile Core3588E**：`mixtile-core3588e-v2`
+- **Mixtile Edge 2**：`mixtile-edge2`（RK3568 vendor BSP；开发版镜像）
 
 通过 `MACHINE` 选择板型：
 
@@ -109,6 +110,8 @@ NAOS_PACKAGE=1 kas build kas/production.yml
 ```text
 package/development/mixtile-core3588e-v2/
 package/production/mixtile-core3588e-v2/
+package/development/mixtile-edge2/
+package/production/mixtile-edge2/
 ```
 
 导出仍需 OTA 验签证书；量产模式还需 SSH CA 公钥。用于最终组装的启动签名私钥、系统加密密钥和 OTA 签名私钥在镜像生成器中准备。

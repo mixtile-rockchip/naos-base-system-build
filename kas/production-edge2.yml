@@ -1,0 +1,6 @@
+header:
+  version: 14
+  includes:
+    - kas/production.yml
+
+machine: mixtile-edge2

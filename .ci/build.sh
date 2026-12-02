@@ -27,6 +27,7 @@ if [ ! -w "$DL_DIR" ] || [ ! -w "$SSTATE_DIR" ]; then
     exit 1
 fi
 export MACHINE="${MACHINE:-mixtile-core3588e-v2}"
+export KAS_MACHINE="$MACHINE"
 export NAOS_OTA="${NAOS_OTA:-0}"
 export NAOS_PACKAGE="${NAOS_PACKAGE:-0}"
 export KAS_CLONE_DEPTH="${KAS_CLONE_DEPTH:-1}"

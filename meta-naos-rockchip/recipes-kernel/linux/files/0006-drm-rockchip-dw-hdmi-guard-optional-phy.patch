@@ -1,0 +1,26 @@
+From: NAOS maintainers
+Subject: [PATCH] drm/rockchip: dw-hdmi: guard optional PHY in late_register
+
+RK3568 keeps the HDMI PHY inside the controller, so the optional
+"hdmi"/"hdmi_phy" lookup in probe returns NULL. late_register() then
+dereferences hdmi->phy->debugfs unconditionally and crashes the kernel
+during DRM init:
+
+  Internal error: Oops ... pc : dw_hdmi_encoder_late_register+0x18/0x68
+
+Guard the optional PHY the same way the other hdmi->phy users in this
+driver already do.
+
+Upstream-Status: Pending
+---
+--- a/drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c
++++ b/drivers/gpu/drm/rockchip/dw_hdmi-rockchip.c
+@@ -2074,7 +2074,7 @@
+ 	 * HDMI debugfs directory (/sys/kernel/debug/dri/0/hdmiX/) to the
+ 	 * PHY driver via phy->debugfs.
+ 	 */
+-	if (!hdmi->phy->debugfs)
++	if (hdmi->phy && !hdmi->phy->debugfs)
+ 		hdmi->phy->debugfs = dw_hdmi_register_debugfs(hdmi->hdmi);
+ 	dw_hdmi_phy_init(hdmi->hdmi);
+

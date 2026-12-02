@@ -107,11 +107,12 @@ def _archive_files(archive_path, recipe, expected):
         raise ValueError('Release SPDX names absent archive files: ' + ', '.join(sorted(set(expected) - found)))
 
 
-def load_release_sbom(sbom_path, runtime_root, recipe, archive_path=None):
+def load_release_sbom(sbom_path, runtime_root, recipe, archive_path=None, overrides=()):
     """Return normalized, locally verified SPDX release evidence."""
     if recipe not in _REQUIRED:
         raise ValueError('Unsupported release SPDX producer: ' + recipe)
     sbom_path, runtime_root = Path(sbom_path), Path(runtime_root).resolve()
+    overridden = {_path(item) for item in overrides}
     if sbom_path.is_symlink() or not sbom_path.resolve().is_relative_to(runtime_root) or not sbom_path.is_file():
         raise ValueError('Missing or unsafe deployed release SPDX document')
     if sbom_path.stat().st_size > _DOCUMENT_LIMIT:
@@ -169,15 +170,21 @@ def load_release_sbom(sbom_path, runtime_root, recipe, archive_path=None):
                 paths.add(name)
                 checksums = _checksums(value.get('checksums', []), required=True)
                 installed = installed_path(recipe, name)
+                installed_sha256, machine_overridden = None, False
                 if installed is not None:
                     target = runtime_root / installed
                     if not target.resolve().is_relative_to(runtime_root) or target.is_symlink() or not target.is_file():
                         raise ValueError('Missing or unsafe installed release payload: ' + installed)
                     with target.open('rb') as stream:
-                        if _sha256(stream) != checksums['SHA256']:
-                            raise ValueError('Release SPDX hash differs from installed payload: ' + installed)
+                        installed_sha256 = _sha256(stream)
+                    if installed in overridden:
+                        machine_overridden = True
+                    elif installed_sha256 != checksums['SHA256']:
+                        raise ValueError('Release SPDX hash differs from installed payload: ' + installed)
                 files.append({'spdx_id': identifier, 'path': name, 'sha256': checksums['SHA256'],
                               'installed_path': installed, 'installed_verified': installed is not None,
+                              'installed_sha256': installed_sha256,
+                              'machine_overridden': machine_overridden,
                               'license_concluded': value.get('licenseConcluded'),
                               'license_info_in_files': value.get('licenseInfoInFiles')})
     package_ids = {package['spdx_id'] for package in packages}

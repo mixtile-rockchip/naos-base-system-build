@@ -1,6 +1,16 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
+# RK secure boot glue varies per SoC: the board config header that receives
+# the secure environment include and the rk_sign_tool chip selection.
+NAOS_UBOOT_SECURE_HEADER ?= "evb_rk3588.h"
+NAOS_SECURE_BOOT_CHIP ?= "3588"
+
 NAOS_UBOOT_CONFIG_FRAGMENT = "${@'secure-boot.cfg' if d.getVar('NAOS_SECURE_BOOT') == '1' else 'development.cfg'}"
+# RK3568 has no usable hardware RSA in this vendor branch, so the SPL falls
+# back to the software verifier. Keep rsa,r-squared in the SPL DTB by leaving
+# the FIT HW crypto options off; this also drops the OTP burn code entirely.
+NAOS_UBOOT_CONFIG_FRAGMENT:mixtile-edge2 = "${@'secure-boot-rk3568.cfg' if d.getVar('NAOS_SECURE_BOOT') == '1' else 'development.cfg'}"
+SRC_URI:append = "${@' file://secure-boot-rk3568.cfg' if d.getVar('NAOS_SECURE_BOOT') == '1' and d.getVar('MACHINE') == 'mixtile-edge2' else ''}"
 NAOS_UBOOT_SIGN_ARGS = "${@('--burn-key-hash' if d.getVar('NAOS_SECURE_BOOT_BURN_KEY_HASH') == '1' else '') if d.getVar('NAOS_SECURE_BOOT') == '1' else '--no-sign'}"
 SRC_URI:append = "${@' file://naos-secure-env.h' if d.getVar('NAOS_BUILD_MODE') == 'production' or d.getVar('NAOS_SECURE_BOOT') == '1' else ''}"
 SRC_URI:append = "${@' file://0001-rsa-sign-match-rockchip-pss-salt-length.patch' if d.getVar('NAOS_SECURE_BOOT') == '1' else ''}"
@@ -8,8 +18,8 @@ SRC_URI:append = "${@' file://0001-rsa-sign-match-rockchip-pss-salt-length.patch
 python __anonymous() {
     if d.getVar("NAOS_SECURE_BOOT") != "1" or d.getVar("NAOS_PACKAGE") == "1":
         return
-    if d.getVar("MACHINE") != "mixtile-core3588e-v2":
-        bb.fatal("RK3588 secure boot is only implemented for mixtile-core3588e-v2")
+    if d.getVar("MACHINE") not in ("mixtile-core3588e-v2", "mixtile-edge2"):
+        bb.fatal("RK secure boot is only implemented for Rockchip FIT machines")
     directory = d.getVar("NAOS_SECURE_BOOT_KEY_DIR")
     inputs = " ".join(directory + "/" + name + ":True" for name in ("dev.key", "dev.crt", "dev.pubkey"))
     d.appendVarFlag("do_configure", "file-checksums", " " + inputs)
@@ -21,17 +31,17 @@ naos_uboot_prepare_security() {
     # Always reset the generated key DTBs and our optional include. A change
     # from signed to unsigned firmware must not retain the previous policy.
     rm -f ${S}/u-boot.dtb ${S}/spl/u-boot-spl.dtb
-    sed -i '/naos-secure-env[.]h/d' ${S}/include/configs/evb_rk3588.h
+    sed -i '/naos-secure-env[.]h/d' ${S}/include/configs/${NAOS_UBOOT_SECURE_HEADER}
     rm -f ${S}/include/configs/naos-secure-env.h
     if [ "${NAOS_BUILD_MODE}" = production ] || [ "${NAOS_SECURE_BOOT}" = 1 ]; then
         install -m 0644 ${UNPACKDIR}/naos-secure-env.h ${S}/include/configs/naos-secure-env.h
-        printf '\n#include <configs/naos-secure-env.h>\n' >> ${S}/include/configs/evb_rk3588.h
+        printf '\n#include <configs/naos-secure-env.h>\n' >> ${S}/include/configs/${NAOS_UBOOT_SECURE_HEADER}
         # Only RAUC state may replace the built-in defaults from MMC env.
-        sed -i '/^bootdelay=/c\bootdelay=-2' ${S}/naos-default.env
-        sed -i '/^preboot=/d' ${S}/naos-default.env
+        sed -i '/^bootdelay=/c\bootdelay=-2' ${S}/${NAOS_UBOOT_ENV_FILE}
+        sed -i '/^preboot=/d' ${S}/${NAOS_UBOOT_ENV_FILE}
     fi
     if [ "${NAOS_BUILD_MODE}" = production ]; then
-        sed -i '/^naos_console=/s/console=ttyFIQ0/console=ttyS2/' ${S}/naos-default.env
+        sed -i '/^naos_console=/s/console=ttyFIQ0/console=ttyS2/' ${S}/${NAOS_UBOOT_ENV_FILE}
     fi
     if [ "${NAOS_SECURE_BOOT}" != 1 ]; then
         rm -f ${S}/keys/dev.key ${S}/keys/dev.crt ${S}/keys/dev.pubkey
@@ -48,8 +58,8 @@ naos_uboot_prepare_security() {
         install -m 0644 "${NAOS_SECURE_BOOT_KEY_DIR}/dev.pubkey" ${S}/keys/dev.pubkey
     fi
     # Signature verification remains distinct from the production CLI policy.
-    sed -i '/^verify=/d' ${S}/naos-default.env
-    printf '\nverify=yes\n' >> ${S}/naos-default.env
+    sed -i '/^verify=/d' ${S}/${NAOS_UBOOT_ENV_FILE}
+    printf '\nverify=yes\n' >> ${S}/${NAOS_UBOOT_ENV_FILE}
 }
 
 naos_uboot_sign_raw_loader() {
@@ -58,7 +68,7 @@ naos_uboot_sign_raw_loader() {
     fi
     # fit.sh signs the USB loader, but --idblock above creates a separate raw
     # SD/eMMC ID block. Sign and verify that actual factory-image input too.
-    ${UNPACKDIR}/rkbin/tools/rk_sign_tool cc --chip 3588
+    ${UNPACKDIR}/rkbin/tools/rk_sign_tool cc --chip ${NAOS_SECURE_BOOT_CHIP}
     ${UNPACKDIR}/rkbin/tools/rk_sign_tool lk --key ${S}/keys/dev.key --pubkey ${S}/keys/dev.pubkey
     ${UNPACKDIR}/rkbin/tools/rk_sign_tool sb --idb ${S}/idblock.bin
     ${UNPACKDIR}/rkbin/tools/rk_sign_tool vb --idb ${S}/idblock.bin

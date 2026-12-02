@@ -21,9 +21,9 @@ naos_uboot_deploy_package() {
         --source ${S} --clean-dir ${WORKDIR}/naos-package-clean \
         --rkbin ${UNPACKDIR}/rkbin \
         --output ${DEPLOYDIR}/naos-package-inputs/bootloader \
-        --machine ${MACHINE} --profile ${NAOS_BUILD_MODE} \
+        --machine ${MACHINE} --soc ${NAOS_SOC_FAMILY} --profile ${NAOS_BUILD_MODE} \
         --uboot-revision ${SRCREV_uboot} --rkbin-revision ${SRCREV_rkbin}
 }
 
 do_compile[vardeps] += "NAOS_PACKAGE"
-do_deploy[vardeps] += "NAOS_PACKAGE NAOS_BUILD_MODE SRCREV_uboot SRCREV_rkbin"
+do_deploy[vardeps] += "NAOS_PACKAGE NAOS_BUILD_MODE NAOS_SOC_FAMILY SRCREV_uboot SRCREV_rkbin"

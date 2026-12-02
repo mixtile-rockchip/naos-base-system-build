@@ -390,7 +390,13 @@ def _add_release(graph, owner, component, release, files, file_nodes):
         if path is None:
             continue
         path = _path(path)
-        if not record.get("installed_verified") or path not in files or files[path].get("sha256") != _sha256(record["sha256"]):
+        if record.get("machine_overridden"):
+            # A machine layer intentionally replaces this release file. The
+            # final image node carries the authoritative hash; the release
+            # entry records both hashes and why they differ.
+            if path not in files:
+                raise ValueError("Machine-overridden release file is absent: " + path)
+        elif not record.get("installed_verified") or path not in files or files[path].get("sha256") != _sha256(record["sha256"]):
             raise ValueError("Release file differs from final installed payload: " + path)
         release_files[record["spdx_id"]] = file_nodes[path]
         verified += 1
@@ -546,6 +552,9 @@ def render_product(inventory: dict, components: list[dict], artifacts: dict, out
                 "document_namespace", "document_sha256", "archive_verified", "limitations")}
             details["archive_only_release_paths"] = sorted(record["path"] for record in release.get("files", [])
                                                           if record.get("installed_path") is None)
+            details["machine_overridden_release_paths"] = sorted(
+                record["installed_path"] for record in release.get("files", [])
+                if record.get("machine_overridden"))
         elif is_container:
             details["dependency_coverage"] = "Opaque prebuilt programs: internal static dependencies were not supplied; no internal dependency graph is asserted."
             opaque.append(component["name"])

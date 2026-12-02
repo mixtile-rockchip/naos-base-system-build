@@ -308,7 +308,8 @@ def emit_component(d):
                         if candidate.is_file():
                             archive = candidate
                             break
-                result['release_sbom'] = load_release_sbom(release, root, pn, archive)
+                overrides = (d.getVar('NAOS_SBOM_RELEASE_OVERRIDES') or '').split()
+                result['release_sbom'] = load_release_sbom(release, root, pn, archive, overrides)
                 result.pop('dependency_metadata', None)
     if pn in ('naos-initramfs', 'naos-initramfs-encrypted'):
         initramfs_metadata(d, result)
