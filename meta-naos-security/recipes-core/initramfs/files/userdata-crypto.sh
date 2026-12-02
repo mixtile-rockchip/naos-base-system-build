@@ -241,7 +241,7 @@ naos_prepare_encrypted_userdata() {
         esac
         if keyctl print "$naos_crypto_logon_key" >/dev/null 2>&1; then
             printf 'NAOS: warning: userdata logon key is readable from userspace\n' >&2
-        else
+        elif [ "${naos_crypto_diagnostics:-1}" = 1 ]; then
             printf 'NAOS: userdata logon key is not readable from userspace\n'
         fi
         dmsetup --noudevsync create naos-userdata --table \
@@ -250,7 +250,9 @@ naos_prepare_encrypted_userdata() {
         keyctl revoke "$naos_crypto_logon_key" 2>/dev/null || true
         keyctl unlink "$naos_crypto_logon_key" @u 2>/dev/null || true
         unset naos_crypto_key naos_crypto_logon_key
-        printf 'NAOS: userdata crypt table: %s\n' "$(dmsetup table naos-userdata)"
+        if [ "${naos_crypto_diagnostics:-1}" = 1 ]; then
+            printf 'NAOS: userdata crypt table: %s\n' "$(dmsetup table naos-userdata)"
+        fi
     else
         dmsetup --noudevsync create naos-userdata --table \
             "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:$naos_crypto_key_type:$naos_crypto_desc 0 $naos_crypto_raw 0" ||

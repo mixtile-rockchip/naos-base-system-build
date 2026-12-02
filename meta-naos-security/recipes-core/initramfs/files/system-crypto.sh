@@ -267,14 +267,16 @@ naos_prepare_encrypted_system() {
     esac
     if keyctl print "$naos_system_crypto_logon_key" >/dev/null 2>&1; then
         printf 'NAOS: warning: system logon key is readable from userspace\n' >&2
-    else
+    elif [ "${naos_crypto_diagnostics:-1}" = 1 ]; then
         printf 'NAOS: system logon key is not readable from userspace\n'
     fi
     dmsetup --noudevsync --readonly create naos-system --table \
         "0 $naos_system_crypto_sectors crypt aes-cbc-plain :32:logon:$naos_system_crypto_desc 0 $naos_system_crypto_raw 0" || fatal "cannot create the read-only encrypted system mapping"
     keyctl revoke "$naos_system_crypto_logon_key" 2>/dev/null || true
     keyctl unlink "$naos_system_crypto_logon_key" @u 2>/dev/null || true
-    printf 'NAOS: system crypt table: %s\n' "$(dmsetup table naos-system)"
+    if [ "${naos_crypto_diagnostics:-1}" = 1 ]; then
+        printf 'NAOS: system crypt table: %s\n' "$(dmsetup table naos-system)"
+    fi
     unset naos_system_crypto_key naos_system_crypto_logon_key naos_system_crypto_desc naos_system_crypto_uuid
     dmsetup --noudevsync mknodes naos-system || fatal "cannot create the system mapper node"
     system_mount=$(naos_system_mapper_for_raw "$naos_system_crypto_raw") || fatal "system mapper does not match the selected partition"
