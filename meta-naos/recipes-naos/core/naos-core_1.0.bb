@@ -11,8 +11,8 @@ COMPATIBLE_HOST = "aarch64.*-linux.*"
 
 # The release supplies the binary, dependency notices and service configuration.
 # The release workflow builds Core for both Alpine platforms.
-NAOS_CORE_URI ?= "https://github.com/mixtile-rockchip/naos-device-manager/releases/download/2026.11.30.1/naos-core-linux-arm64.tar.gz"
-NAOS_CORE_SHA256 ?= "ce8c83bafaed0d7b544cabc8aab91f622f3ae7c4c50c4a818a2660f8e7c4b90e"
+NAOS_CORE_URI ?= "https://github.com/mixtile-rockchip/naos-device-manager/releases/download/2026.12.02.1/naos-core-linux-arm64.tar.gz"
+NAOS_CORE_SHA256 ?= "7444d1fd6223d1d9b755429a542e53cc0deb7d9f885347b2fc0f85e3ecd238f2"
 NAOS_CORE_ARCHIVE_URI = "${NAOS_CORE_URI};name=core;subdir=prebuilt"
 SRC_URI = "${NAOS_CORE_ARCHIVE_URI}"
 NAOS_SOC_FAMILY ??= ""

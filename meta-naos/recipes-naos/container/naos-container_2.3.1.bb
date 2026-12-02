@@ -5,8 +5,8 @@ LICENSE = "CLOSED"
 inherit deploy nopackages
 
 # Override the URI and checksum together to select another reviewed release.
-NAOS_CONTAINER_URI ?= "https://github.com/mixtile-rockchip/naos-container-runtime/releases/download/2026.11.30/naos-alpine-arm64.tar.gz"
-NAOS_CONTAINER_SHA256 ?= "8d04742b8ed7553025833ffa147bef20208c3fcea764d07a54f2c5c363f1ff69"
+NAOS_CONTAINER_URI ?= "https://github.com/mixtile-rockchip/naos-container-runtime/releases/download/2026.12.02/naos-alpine-arm64.tar.gz"
+NAOS_CONTAINER_SHA256 ?= "5004abedf073deafd09c0a54865e2168809484b15d4c9876096bbf08413a1f20"
 SRC_URI = "${NAOS_CONTAINER_URI};name=container"
 S = "${UNPACKDIR}/naos-alpine-arm64"
 COMPATIBLE_HOST = "aarch64.*-linux.*"
