@@ -10,3 +10,4 @@ do_install() {
 }
 
 FILES:${PN} = "${sysconfdir}/fstab ${sysconfdir}/motd ${sysconfdir}/conf.d/localmount ${sysconfdir}/rauc ${sysconfdir}/fw_env.config ${sysconfdir}/init.d/rauc ${sysconfdir}/init.d/naos-boot-confirm ${libdir}/naos"
+FILES:${PN} += "${sbindir}/naos-rauc-stderr"
