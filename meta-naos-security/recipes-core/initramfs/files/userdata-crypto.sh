@@ -32,7 +32,7 @@ naos_userdata_crypto_check_q900() {
     [ "$(printf '%s\n' "$naos_crypto_parts" | awk '$1 == "userdata" {print $2}')" = \
         "$naos_crypto_raw" ] || fatal "encrypted userdata does not match the Q900 GPT"
     [ "$(printf '%s\n' "$naos_crypto_parts" | awk '$1 == "misc" {print $2}')" = \
-        "$naos_userdata_crypto_misc" ] || fatal "userdata key metadata does not match the Q900 GPT"
+        "$naos_userdata_crypto_misc" ] || fatal "cannot prepare userdata storage"
 }
 
 naos_userdata_crypto_key() {
@@ -101,28 +101,28 @@ naos_prepare_encrypted_userdata() {
     naos_userdata_keybox=0
     if [ -e /usr/lib/naos/userdata-keybox ] || [ -L /usr/lib/naos/userdata-keybox ]; then
         [ -f /usr/lib/naos/userdata-keybox ] && [ ! -L /usr/lib/naos/userdata-keybox ] ||
-            fatal "invalid userdata keybox feature file"
-        [ "$(cat /usr/lib/naos/userdata-keybox)" = 1 ] || fatal "invalid userdata keybox feature value"
+            fatal "cannot prepare userdata storage"
+        [ "$(cat /usr/lib/naos/userdata-keybox)" = 1 ] || fatal "cannot prepare userdata storage"
         naos_userdata_keybox=1
     fi
     naos_userdata_crypto_pending=0
     [ -b "$naos_crypto_raw" ] || fatal "raw userdata is not a block device"
     naos_userdata_crypto_misc=$(readlink -f /dev/naos/misc) ||
-        fatal "cannot identify userdata key metadata partition"
+        fatal "cannot prepare userdata storage"
     [ -b "$naos_userdata_crypto_misc" ] || fatal "misc is not a block device"
     if [ "$naos_crypto_board" = radxa-airbox-q900 ]; then
         naos_userdata_crypto_check_q900
     fi
     ln -snf "$naos_crypto_raw" /dev/naos/userdata-raw
 
-    naos_crypto_state=$(naos-data-key status --device "$naos_userdata_crypto_misc") ||
-        fatal "userdata key metadata is invalid or unreadable"
+    naos_crypto_state=$(naos-data-key status --device "$naos_userdata_crypto_misc" 2>/dev/null) ||
+        fatal "cannot prepare userdata storage"
     case "$naos_crypto_state" in
         empty)
             # A missing blob never authorizes replacing existing data. Prove
             # the entire original physical placeholder zero before growth.
             if userdata_type=$(blkid -p -D -s TYPE -o value "$naos_crypto_raw" 2>/dev/null); then
-                fatal "userdata key metadata is empty but raw userdata has a signature; refusing initialization"
+                fatal "userdata storage is not safe to initialize"
             else
                 probe_result=$?
                 [ "$probe_result" -eq 2 ] && [ -z "$userdata_type" ] ||
@@ -130,15 +130,15 @@ naos_prepare_encrypted_userdata() {
             fi
             naos_userdata_crypto_sectors
             cmp -n "$((naos_crypto_sectors * 512))" "$naos_crypto_raw" /dev/zero >/dev/null ||
-                fatal "userdata has no key metadata and is not entirely zero; refusing initialization"
+                fatal "userdata storage is not safe to initialize"
             ;;
         initializing|ready) ;;
-        *) fatal "unknown userdata key metadata state" ;;
+        *) fatal "cannot prepare userdata storage" ;;
     esac
     naos_crypto_uuid=$(cat /proc/sys/kernel/random/uuid) ||
-        fatal "cannot create a unique userdata trusted-key description"
+        fatal "cannot prepare userdata storage"
     case "$naos_crypto_uuid" in
-        ''|*[!a-fA-F0-9-]*) fatal "invalid userdata trusted-key description" ;;
+        ''|*[!a-fA-F0-9-]*) fatal "cannot prepare userdata storage" ;;
     esac
     naos_crypto_key_type=trusted
     naos_crypto_desc=naos-userdata-$naos_crypto_uuid
@@ -147,7 +147,7 @@ naos_prepare_encrypted_userdata() {
         naos_crypto_desc=naos:userdata-$naos_crypto_uuid
     fi
     naos_crypto_tmp=$(umask 077; mktemp -d /run/naos-userdata-key.XXXXXX) ||
-        fatal "cannot create private userdata blob staging directory"
+        fatal "cannot prepare userdata storage"
     naos_crypto_blob=$naos_crypto_tmp/sealed.hex
     naos_userdata_crypto_pid=
     if [ "$naos_userdata_keybox" -eq 1 ]; then
@@ -166,37 +166,37 @@ naos_prepare_encrypted_userdata() {
         naos_crypto_desc=naos:userdata-$naos_crypto_uuid
     fi
     if [ "$naos_crypto_state" = empty ]; then
-        naos_crypto_key=$(naos_userdata_crypto_key generate) ||
-            fatal "userdata key generation failed"
+        naos_crypto_key=$(naos_userdata_crypto_key generate 2>/dev/null) ||
+            fatal "cannot prepare userdata storage"
     else
-        naos-data-key export --device "$naos_userdata_crypto_misc" --output "$naos_crypto_blob" ||
-            fatal "cannot export the sealed userdata key blob"
-        [ -s "$naos_crypto_blob" ] || fatal "userdata key blob is empty"
-        naos_crypto_key=$(naos_userdata_crypto_key load) ||
-            fatal "userdata key unsealing failed"
+        naos-data-key export --device "$naos_userdata_crypto_misc" --output "$naos_crypto_blob" >/dev/null 2>&1 ||
+            fatal "cannot prepare userdata storage"
+        [ -s "$naos_crypto_blob" ] || fatal "cannot prepare userdata storage"
+        naos_crypto_key=$(naos_userdata_crypto_key load 2>/dev/null) ||
+            fatal "cannot prepare userdata storage"
     fi
     if [ "$naos_userdata_keybox" -eq 1 ]; then
-        [ "${#naos_crypto_key}" -eq 128 ] || fatal "userdata keybox key has an invalid length"
+        [ "${#naos_crypto_key}" -eq 128 ] || fatal "cannot prepare userdata storage"
         case "$naos_crypto_key" in
-            ''|*[!0-9a-f]*) fatal "userdata keybox key is not lowercase hex" ;;
+            ''|*[!0-9a-f]*) fatal "cannot prepare userdata storage" ;;
         esac
     else
         case "$naos_crypto_key" in
-            ''|*[!0-9]*) fatal "userdata key creation returned an invalid key identifier" ;;
+            ''|*[!0-9]*) fatal "cannot prepare userdata storage" ;;
         esac
-        [ "$naos_crypto_key" -gt 0 ] || fatal "userdata key creation returned an invalid key identifier"
+        [ "$naos_crypto_key" -gt 0 ] || fatal "cannot prepare userdata storage"
     fi
     if [ "$naos_crypto_state" = empty ]; then
         if [ "$naos_crypto_key_type" = trusted ]; then
-            (umask 077; keyctl pipe "$naos_crypto_key" >"$naos_crypto_blob") ||
-                fatal "cannot export the newly sealed userdata key blob"
+            (umask 077; keyctl pipe "$naos_crypto_key" >"$naos_crypto_blob" 2>/dev/null) ||
+                fatal "cannot prepare userdata storage"
         fi
-        [ -s "$naos_crypto_blob" ] || fatal "new userdata key blob is empty"
+        [ -s "$naos_crypto_blob" ] || fatal "cannot prepare userdata storage"
         # Persist the only key before changing the GPT or writing ciphertext.
         # Otherwise a power loss after growth could expose old nonzero free
         # space and make the next empty-state whole-zero proof impossible.
-        naos-data-key init --device "$naos_userdata_crypto_misc" --blob "$naos_crypto_blob" ||
-            fatal "cannot persist initial userdata key metadata"
+        naos-data-key init --device "$naos_userdata_crypto_misc" --blob "$naos_crypto_blob" >/dev/null 2>&1 ||
+            fatal "cannot finalize userdata storage"
         naos_crypto_state=initializing
     fi
     if [ -n "$naos_userdata_crypto_pid" ]; then
@@ -234,28 +234,20 @@ naos_prepare_encrypted_userdata() {
         # key and reference only its description. dm-crypt copies the payload
         # when the table loads, so the key is revoked immediately afterwards.
         naos_crypto_logon_key=$(printf "$(printf '%s' "$naos_crypto_key" | \
-            sed 's/../\\x&/g')" | keyctl padd logon "$naos_crypto_desc" @u) ||
-            fatal "cannot load the userdata logon key"
+            sed 's/../\\x&/g')" | keyctl padd logon "$naos_crypto_desc" @u 2>/dev/null) ||
+            fatal "cannot prepare userdata storage"
         case "$naos_crypto_logon_key" in
-            ''|*[!0-9]*) fatal "userdata logon key returned an invalid key identifier" ;;
+            ''|*[!0-9]*) fatal "cannot prepare userdata storage" ;;
         esac
-        if keyctl print "$naos_crypto_logon_key" >/dev/null 2>&1; then
-            printf 'NAOS: warning: userdata logon key is readable from userspace\n' >&2
-        elif [ "${naos_crypto_diagnostics:-1}" = 1 ]; then
-            printf 'NAOS: userdata logon key is not readable from userspace\n'
-        fi
         dmsetup --noudevsync create naos-userdata --table \
-            "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:logon:$naos_crypto_desc 0 $naos_crypto_raw 0" ||
+            "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:logon:$naos_crypto_desc 0 $naos_crypto_raw 0" 2>/dev/null ||
             fatal "cannot create encrypted userdata mapping"
         keyctl revoke "$naos_crypto_logon_key" 2>/dev/null || true
         keyctl unlink "$naos_crypto_logon_key" @u 2>/dev/null || true
         unset naos_crypto_key naos_crypto_logon_key
-        if [ "${naos_crypto_diagnostics:-1}" = 1 ]; then
-            printf 'NAOS: userdata crypt table: %s\n' "$(dmsetup table naos-userdata)"
-        fi
     else
         dmsetup --noudevsync create naos-userdata --table \
-            "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:$naos_crypto_key_type:$naos_crypto_desc 0 $naos_crypto_raw 0" ||
+            "0 $naos_crypto_sectors crypt capi:xts(aes)-plain64 :64:$naos_crypto_key_type:$naos_crypto_desc 0 $naos_crypto_raw 0" 2>/dev/null ||
             fatal "cannot create encrypted userdata mapping"
     fi
     dmsetup --noudevsync mknodes naos-userdata || fatal "cannot create userdata mapper device node"
@@ -323,7 +315,7 @@ naos_userdata_crypto_ready() {
     if [ "$naos_userdata_crypto_pending" -eq 1 ]; then
         sync
     fi
-    naos-data-key ready --device "$naos_userdata_crypto_misc" ||
-        fatal "cannot commit or repair ready userdata key metadata"
+    naos-data-key ready --device "$naos_userdata_crypto_misc" >/dev/null 2>&1 ||
+        fatal "cannot finalize userdata storage"
     naos_userdata_crypto_pending=0
 }

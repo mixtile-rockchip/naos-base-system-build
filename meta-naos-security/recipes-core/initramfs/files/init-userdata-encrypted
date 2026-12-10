@@ -136,11 +136,6 @@ mdev -s
 . /usr/lib/naos/storage.sh
 . /usr/lib/naos/recovery.sh
 
-naos_crypto_diagnostics=1
-if tr '\000' '\n' </proc/device-tree/compatible | grep -qx 'rockchip,rk3568'; then
-    naos_crypto_diagnostics=0
-fi
-
 slot=
 rauc_slot=
 system_selector=
