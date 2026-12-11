@@ -21,7 +21,7 @@ SRC_URI = "${NAOS_RK_KERNEL_URI};destsuffix=kernel \
            file://0004-dt-bindings-serial-describe-paired-rs485-gpios.patch \
            file://0005-serial-8250-dw-support-rs485-direction-gpios.patch \
            file://0006-drm-rockchip-dw-hdmi-guard-optional-phy.patch"
-SRCREV = "37a8041e0edc9bb53e60994a875ffee7936f4074"
+SRCREV = "52262a6e4c6b80dfb81da6d57a29f55a0c4f4376"
 S = "${UNPACKDIR}/kernel"
 B = "${WORKDIR}/build"
 COMPATIBLE_MACHINE = "^(mixtile-core3588e-v2|mixtile-edge2)$"
